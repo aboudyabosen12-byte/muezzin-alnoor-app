@@ -62,10 +62,12 @@ class DhikrOverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        ensureForegroundNotification()
         val text = intent?.getStringExtra(EXTRA_DHIKR_TEXT)
             ?: DhikrAlertNotifier.pickRandomDhikr(this)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             stopSelf()
             return START_NOT_STICKY
         }
@@ -85,6 +87,41 @@ class DhikrOverlayService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun ensureForegroundNotification() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val chId = "muezzin_floating_card_silent"
+        if (nm.getNotificationChannel(chId) == null) {
+            nm.createNotificationChannel(
+                android.app.NotificationChannel(
+                    chId,
+                    "البطاقة العائمة للأذكار",
+                    android.app.NotificationManager.IMPORTANCE_MIN
+                ).apply {
+                    description = "قناة صامتة لعرض بطاقة الذكر فوق التطبيقات الأخرى"
+                    setShowBadge(false)
+                    setSound(null, null)
+                    enableVibration(false)
+                }
+            )
+        }
+        val notif = androidx.core.app.NotificationCompat.Builder(this, chId)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("المؤذن • ذكر عائم")
+            .setContentText("يظهر الآن فوق التطبيقات")
+            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_MIN)
+            .setSilent(true)
+            .setOngoing(true)
+            .build()
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(7741, notif, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(7741, notif)
+            }
+        }
+    }
+
     private fun dp(value: Int): Int =
         TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP,
@@ -93,6 +130,38 @@ class DhikrOverlayService : Service() {
         ).toInt()
 
     private fun themeFor(style: String): CardTheme = when (style) {
+        "kaaba" -> CardTheme(
+            gradColors = intArrayOf(
+                Color.parseColor("#181510"),
+                Color.parseColor("#0D0B08"),
+                Color.parseColor("#050403")
+            ),
+            borderColor = Color.parseColor("#F0C85A"),
+            titleColor = Color.parseColor("#FFE082"),
+            textColor = Color.parseColor("#FFFDF5"),
+            mutedColor = Color.parseColor("#C7B997"),
+            pillBg = Color.parseColor("#2AFFFFFF"),
+            accentBtnBg = Color.parseColor("#E6BC4C"),
+            accentBtnText = Color.parseColor("#161104"),
+            progressTrack = Color.parseColor("#30FFFFFF"),
+            progressFill = Color.parseColor("#FFE082")
+        )
+        "nabawi" -> CardTheme(
+            gradColors = intArrayOf(
+                Color.parseColor("#106B50"),
+                Color.parseColor("#0A4A37"),
+                Color.parseColor("#05281E")
+            ),
+            borderColor = Color.parseColor("#90E0C0"),
+            titleColor = Color.parseColor("#B9F5DC"),
+            textColor = Color.parseColor("#FFFFFF"),
+            mutedColor = Color.parseColor("#BCE0D1"),
+            pillBg = Color.parseColor("#28FFFFFF"),
+            accentBtnBg = Color.parseColor("#E6C567"),
+            accentBtnText = Color.parseColor("#06291E"),
+            progressTrack = Color.parseColor("#33FFFFFF"),
+            progressFill = Color.parseColor("#90E0C0")
+        )
         "obsidian" -> CardTheme(
             gradColors = intArrayOf(
                 Color.parseColor("#1B1E21"),
@@ -140,6 +209,38 @@ class DhikrOverlayService : Service() {
             accentBtnText = Color.parseColor("#0B162C"),
             progressTrack = Color.parseColor("#28FFFFFF"),
             progressFill = Color.parseColor("#E3C05E")
+        )
+        "amber" -> CardTheme(
+            gradColors = intArrayOf(
+                Color.parseColor("#5C3515"),
+                Color.parseColor("#3B200B"),
+                Color.parseColor("#211105")
+            ),
+            borderColor = Color.parseColor("#F0B865"),
+            titleColor = Color.parseColor("#FFD28E"),
+            textColor = Color.parseColor("#FFF8EE"),
+            mutedColor = Color.parseColor("#D8BDA0"),
+            pillBg = Color.parseColor("#26FFFFFF"),
+            accentBtnBg = Color.parseColor("#F0B865"),
+            accentBtnText = Color.parseColor("#241204"),
+            progressTrack = Color.parseColor("#30FFFFFF"),
+            progressFill = Color.parseColor("#FFD28E")
+        )
+        "rose" -> CardTheme(
+            gradColors = intArrayOf(
+                Color.parseColor("#5B2336"),
+                Color.parseColor("#3A1522"),
+                Color.parseColor("#200B13")
+            ),
+            borderColor = Color.parseColor("#E9B2BE"),
+            titleColor = Color.parseColor("#F9D2DC"),
+            textColor = Color.parseColor("#FFF5F8"),
+            mutedColor = Color.parseColor("#D8B4BE"),
+            pillBg = Color.parseColor("#26FFFFFF"),
+            accentBtnBg = Color.parseColor("#E9B2BE"),
+            accentBtnText = Color.parseColor("#2A0E18"),
+            progressTrack = Color.parseColor("#30FFFFFF"),
+            progressFill = Color.parseColor("#F9D2DC")
         )
         else -> CardTheme( // emerald royal default
             gradColors = intArrayOf(
@@ -248,7 +349,7 @@ class DhikrOverlayService : Service() {
             if (cairoFont != null) typeface = cairoFont
         })
         titleWrap.addView(TextView(this).apply {
-            text = "المؤذن النور • اسحب للإخفاء"
+            text = "المؤذن • اسحب للإخفاء"
             textSize = 9.5f
             setTextColor(theme.mutedColor)
             if (cairoFont != null) typeface = cairoFont
@@ -578,6 +679,7 @@ class DhikrOverlayService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(autoDismissRunnable)
         removeViewImmediately()
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         super.onDestroy()
     }
 

@@ -1,11 +1,11 @@
-/// ثوابت تطبيق المؤذن النور (الإصدار المستقل 1.0.0)
+/// ثوابت تطبيق «المؤذن» (الإصدار المستقل 2.0.0)
 class AppConstants {
   AppConstants._();
 
-  static const String appName = 'المؤذن النور';
+  static const String appName = 'المؤذن';
   static const String appTagline =
-      'مؤذن تلقائي مستقل بأصوات المشايخ، إذاعة القرآن المباشرة، أذكار عائمة بنغمات مخصصة، وتقويم هجري وميلادي';
-  static const String appVersion = '1.0.0';
+      'أذان تلقائي بصور الكعبة والمساجد، ١٠ أصوات مشايخ أوفلاين، أذكار عائمة فوق التطبيقات، مسبحة ذكية، إذاعة مباشرة وتقويم هجري';
+  static const String appVersion = '2.0.0';
 
   // بيانات مطور التطبيق
   static const String developerName = 'عبده هانى';
@@ -14,7 +14,7 @@ class AppConstants {
   static const String developerWhatsapp = 'https://wa.me/201003454792';
   static const String developerRole = 'مطور ومصمم التطبيق';
 
-  static const List<int> notificationIntervals = [1, 5, 10, 15, 30, 60, 120, 180];
+  static const List<int> notificationIntervals = [1, 3, 5, 10, 15, 30, 60, 120, 180];
 
   static String toArabicDigits(Object value) {
     const western = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
@@ -44,6 +44,57 @@ class AppConstants {
     final s = total.inSeconds.remainder(60).toString().padLeft(2, '0');
     return '${toArabicDigits(h)}:${toArabicDigits(m)}:${toArabicDigits(s)}';
   }
+}
+
+/// خيارات خلفيات الكعبة والمساجد لشاشة الأذان
+class AzanBackgroundOption {
+  final String id;
+  final String name;
+  final String subtitle;
+  final String assetPath;
+
+  const AzanBackgroundOption({
+    required this.id,
+    required this.name,
+    required this.subtitle,
+    required this.assetPath,
+  });
+
+  static const List<AzanBackgroundOption> all = [
+    AzanBackgroundOption(
+      id: 'auto',
+      name: 'تلقائي حسب الصلاة',
+      subtitle: 'تبدّل تلقائي بين الكعبة والنبوي والأقصى والقاهرة',
+      assetPath: 'assets/images/azan_bg_makkah.jpg',
+    ),
+    AzanBackgroundOption(
+      id: 'makkah',
+      name: 'الكعبة المشرفة',
+      subtitle: 'المسجد الحرام — مكة المكرمة ليلاً',
+      assetPath: 'assets/images/azan_bg_makkah.jpg',
+    ),
+    AzanBackgroundOption(
+      id: 'madinah',
+      name: 'المسجد النبوي الشريف',
+      subtitle: 'القبة الخضراء والهلال — المدينة المنورة',
+      assetPath: 'assets/images/azan_bg_madinah.jpg',
+    ),
+    AzanBackgroundOption(
+      id: 'aqsa',
+      name: 'المسجد الأقصى المبارك',
+      subtitle: 'قبة الصخرة المشرفة — القدس الشريف',
+      assetPath: 'assets/images/azan_bg_aqsa.jpg',
+    ),
+    AzanBackgroundOption(
+      id: 'fajr',
+      name: 'مسجد القاهرة التاريخي',
+      subtitle: 'مآذن القاهرة وقت الفجر الساحر',
+      assetPath: 'assets/images/azan_bg_fajr.jpg',
+    ),
+  ];
+
+  static AzanBackgroundOption byId(String id) =>
+      all.firstWhere((e) => e.id == id, orElse: () => all.first);
 }
 
 /// طرق حساب مواقيت الصلاة العالمية المعتمدة

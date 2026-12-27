@@ -6,7 +6,7 @@ import '../../core/widgets/developer_card.dart';
 import '../azkar/floating_azkar_screen.dart';
 import 'azan_settings_screen.dart';
 
-/// شاشة الإعدادات الشاملة لتطبيق «المؤذن النور»
+/// شاشة الإعدادات الشاملة لتطبيق «المؤذن»
 class SettingsScreen extends StatelessWidget {
   final MuezzinController ctrl;
 
@@ -68,7 +68,7 @@ class SettingsScreen extends StatelessWidget {
                       ),
                       subtitle: Text(
                         ctrl.alertsEnabled
-                            ? 'كل ${AppConstants.toArabicDigits(ctrl.alertIntervalMinutes)} دقيقة • ٤ تصميمات + نغمات'
+                            ? 'كل ${AppConstants.toArabicDigits(ctrl.alertIntervalMinutes)} دقيقة • ٨ تصميمات + نغمات'
                             : 'متوقفة حالياً',
                       ),
                       trailing: const Icon(Icons.chevron_left_rounded),

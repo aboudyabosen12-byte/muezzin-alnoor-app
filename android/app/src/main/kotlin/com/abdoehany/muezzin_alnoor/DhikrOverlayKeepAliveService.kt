@@ -113,7 +113,7 @@ class DhikrOverlayKeepAliveService : Service() {
 
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("المؤذن النور • تذكير الأذكار نشط")
+            .setContentTitle("المؤذن • تذكير الأذكار نشط")
             .setContentText("يظهر ذكر على الشاشة وشاشة القفل $intervalText")
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)

@@ -278,7 +278,7 @@ class AzanCatalog {
     ),
   ];
 
-  /// 4 تصميمات فاخرة لبطاقة الذكر العائمة فوق التطبيقات
+  /// 8 تصميمات فاخرة لبطاقة الذكر العائمة فوق التطبيقات
   static const List<OverlayStyleOption> overlayStyles = [
     OverlayStyleOption(
       id: 'emerald',
@@ -286,6 +286,22 @@ class AzanCatalog {
       primaryHex: 0xFF0E6E54,
       secondaryHex: 0xFF04261D,
       borderHex: 0xFFE5C467,
+      textHex: 0xFFFFFFFF,
+    ),
+    OverlayStyleOption(
+      id: 'kaaba',
+      name: 'الكعبة والذهب',
+      primaryHex: 0xFF181510,
+      secondaryHex: 0xFF050403,
+      borderHex: 0xFFF0C85A,
+      textHex: 0xFFFFFDF5,
+    ),
+    OverlayStyleOption(
+      id: 'nabawi',
+      name: 'المسجد النبوي',
+      primaryHex: 0xFF106B50,
+      secondaryHex: 0xFF05281E,
+      borderHex: 0xFF90E0C0,
       textHex: 0xFFFFFFFF,
     ),
     OverlayStyleOption(
@@ -298,7 +314,7 @@ class AzanCatalog {
     ),
     OverlayStyleOption(
       id: 'ivory',
-      name: 'عاجي مصحفي',
+      name: 'عاجي كلاسيكي',
       primaryHex: 0xFFFFFDF7,
       secondaryHex: 0xFFEFE4C9,
       borderHex: 0xFF0D614A,
@@ -311,6 +327,22 @@ class AzanCatalog {
       secondaryHex: 0xFF071124,
       borderHex: 0xFFDEC068,
       textHex: 0xFFF4F8FF,
+    ),
+    OverlayStyleOption(
+      id: 'amber',
+      name: 'عنبر وعود',
+      primaryHex: 0xFF5C3515,
+      secondaryHex: 0xFF211105,
+      borderHex: 0xFFF0B865,
+      textHex: 0xFFFFF8EE,
+    ),
+    OverlayStyleOption(
+      id: 'rose',
+      name: 'ورد دمشقي',
+      primaryHex: 0xFF5B2336,
+      secondaryHex: 0xFF200B13,
+      borderHex: 0xFFE9B2BE,
+      textHex: 0xFFFFF5F8,
     ),
   ];
 
@@ -358,7 +390,7 @@ class AzanCatalog {
       throw Exception('هذا الصوت مدمج بالفعل ولا يحتاج تحميلاً');
     }
     final res = await http
-        .get(Uri.parse(url), headers: {'User-Agent': 'NoorIslamicApp/7.0'})
+        .get(Uri.parse(url), headers: {'User-Agent': 'MuezzinApp/2.0'})
         .timeout(const Duration(seconds: 40));
     if (res.statusCode != 200 || res.bodyBytes.length < 10000) {
       throw Exception('تعذر تحميل الصوت (${res.statusCode})');

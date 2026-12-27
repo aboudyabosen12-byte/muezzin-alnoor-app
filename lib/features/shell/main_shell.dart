@@ -6,8 +6,9 @@ import '../azkar/floating_azkar_screen.dart';
 import '../calendar/calendar_screen.dart';
 import '../home/home_azan_screen.dart';
 import '../radio/radio_screen.dart';
+import '../tasbih/smart_tasbih_screen.dart';
 
-/// هيكل التنقل الرئيسي لتطبيق «المؤذن النور» (٤ تبويبات واضحة + مشغل راديو مصغر عائم)
+/// هيكل التنقل الرئيسي لتطبيق «المؤذن» (٥ تبويبات متكاملة + مشغل راديو مصغر عائم)
 class MainShell extends StatefulWidget {
   final MuezzinController ctrl;
 
@@ -52,7 +53,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     }
   }
 
-  void _setTab(int i) => setState(() => _index = i.clamp(0, 3));
+  void _setTab(int i) => setState(() => _index = i.clamp(0, 4));
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +63,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       CalendarScreen(ctrl: widget.ctrl),
       RadioScreen(ctrl: widget.ctrl),
       FloatingAzkarScreen(ctrl: widget.ctrl),
+      SmartTasbihScreen(ctrl: widget.ctrl),
     ];
 
     return Scaffold(
@@ -166,6 +168,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                 icon: Icon(Icons.auto_awesome_outlined),
                 selectedIcon: Icon(Icons.auto_awesome_rounded),
                 label: 'الأذكار',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.fingerprint_rounded),
+                selectedIcon: Icon(Icons.adjust_rounded),
+                label: 'المسبحة',
               ),
             ],
           ),

@@ -38,6 +38,7 @@ class AzanBridge {
     required bool fajrGradual,
     required bool vibrate,
     required bool showScreen,
+    String bgStyle = 'auto',
     required List<Map<String, dynamic>> alarms,
   }) async {
     if (!_supported) return;
@@ -50,6 +51,7 @@ class AzanBridge {
         'fajrGradual': fajrGradual,
         'vibrate': vibrate,
         'showScreen': showScreen,
+        'bgStyle': bgStyle,
         'scheduleJson': jsonEncode(alarms),
       });
     } catch (_) {}
@@ -63,6 +65,7 @@ class AzanBridge {
     String prayerKey = 'dhuhr',
     bool openScreen = false,
     String mode = 'full',
+    String bgStyle = 'auto',
   }) async {
     if (!_supported) return;
     try {
@@ -74,6 +77,7 @@ class AzanBridge {
         'prayerKey': prayerKey,
         'openScreen': openScreen,
         'mode': mode,
+        'bgStyle': bgStyle,
       });
     } catch (_) {}
   }

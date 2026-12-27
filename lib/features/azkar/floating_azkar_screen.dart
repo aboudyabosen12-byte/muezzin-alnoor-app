@@ -173,19 +173,32 @@ class _FloatingAzkarScreenState extends State<FloatingAzkarScreen>
                         foregroundColor: const Color(0xFF141106),
                       ),
                       onPressed: () async {
+                        if (!_canOverlay) {
+                          await OverlayBridge.requestOverlayPermission();
+                          return;
+                        }
                         final ok =
                             await OverlayBridge.showOverlayNow(_pickDhikr());
                         if (!ok && context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                  'فعّل إذن الظهور فوق التطبيقات بالأسفل أولاً'),
+                            SnackBar(
+                              content: const Text(
+                                  'فعّل إذن الظهور فوق التطبيقات ليظهر الذكر عائماً'),
+                              action: SnackBarAction(
+                                label: 'تفعيل الآن',
+                                onPressed: () =>
+                                    OverlayBridge.requestOverlayPermission(),
+                              ),
                             ),
                           );
                         }
                       },
-                      icon: const Icon(Icons.flash_on_rounded),
-                      label: const Text('اختبر البطاقة العائمة الآن'),
+                      icon: Icon(_canOverlay
+                          ? Icons.flash_on_rounded
+                          : Icons.layers_rounded),
+                      label: Text(_canOverlay
+                          ? 'اختبر البطاقة العائمة الآن'
+                          : 'فعّل الظهور فوق التطبيقات الآن'),
                     ),
                     const SizedBox(height: 8),
                     Row(
@@ -423,13 +436,15 @@ class _FloatingAzkarScreenState extends State<FloatingAzkarScreen>
                       const Divider(height: 18),
                       ...DhikrPool.alertPools.keys.map((g) {
                         final on = c.alertGroups.contains(g);
+                        final cnt = DhikrPool.alertPools[g]?.length ?? 0;
                         return CheckboxListTile(
                           dense: true,
                           contentPadding: EdgeInsets.zero,
                           value: on,
-                          title: Text(g,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w700)),
+                          title: Text(
+                            '$g (${AppConstants.toArabicDigits(cnt)})',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
                           onChanged: (v) {
                             final next = List<String>.from(c.alertGroups);
                             if (v == true) {
@@ -738,7 +753,7 @@ class _OverlayPreviewCard extends StatelessWidget {
                                   color: titleColor,
                                   fontWeight: FontWeight.w800,
                                   fontSize: 12.5)),
-                          Text('المؤذن النور • اسحب للإخفاء',
+                          Text('المؤذن • اسحب للإخفاء',
                               style: TextStyle(
                                   color: textColor.withValues(alpha: 0.68),
                                   fontSize: 9.5)),

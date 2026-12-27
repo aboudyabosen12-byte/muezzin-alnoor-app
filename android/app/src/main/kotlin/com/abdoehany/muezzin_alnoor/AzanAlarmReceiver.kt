@@ -60,6 +60,7 @@ class AzanAlarmReceiver : BroadcastReceiver() {
         val gradual = prayerKey == "fajr" && prefs.getBoolean(KEY_FAJR_GRADUAL, true)
         val vibrate = prefs.getBoolean(KEY_VIBRATE, true)
         val showScreen = prefs.getBoolean(KEY_SHOW_SCREEN, true)
+        val bgStyle = prefs.getString(KEY_BG_STYLE, "auto") ?: "auto"
 
         AzanPlaybackService.start(context) {
             putExtra(AzanPlaybackService.EXTRA_PRAYER_KEY, prayerKey)
@@ -76,6 +77,7 @@ class AzanAlarmReceiver : BroadcastReceiver() {
             putExtra(AzanPlaybackService.EXTRA_GRADUAL_VOLUME, gradual)
             putExtra(AzanPlaybackService.EXTRA_VIBRATE, vibrate)
             putExtra(AzanPlaybackService.EXTRA_SHOW_SCREEN, showScreen)
+            putExtra(AzanPlaybackService.EXTRA_BG_STYLE, bgStyle)
             putExtra(AzanPlaybackService.EXTRA_IS_PREVIEW, false)
         }
     }
@@ -138,7 +140,26 @@ class AzanAlarmReceiver : BroadcastReceiver() {
         const val KEY_FAJR_GRADUAL = "fajr_gradual"
         const val KEY_VIBRATE = "vibrate"
         const val KEY_SHOW_SCREEN = "show_screen"
+        const val KEY_BG_STYLE = "bg_style"
         const val KEY_SCHEDULE_JSON = "schedule_json"
+
+        fun scheduleSnooze(context: Context, prayerName: String, minutes: Int) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val intent = Intent(context, AzanAlarmReceiver::class.java).apply {
+                putExtra(EXTRA_KIND, KIND_PRE_AZAN)
+                putExtra(EXTRA_PRAYER_NAME, prayerName)
+                putExtra(EXTRA_PRAYER_TIME, "تذكير بعد الغفوة")
+                putExtra(EXTRA_PRE_MINUTES, minutes)
+            }
+            val pi = PendingIntent.getBroadcast(
+                context,
+                9299,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val triggerAt = System.currentTimeMillis() + minutes.coerceIn(1, 30) * 60_000L
+            scheduleExact(am, triggerAt, pi, isAlarmClock = true, context = context)
+        }
 
         const val EXTRA_KIND = "extra_kind"
         const val KIND_AZAN = "azan"

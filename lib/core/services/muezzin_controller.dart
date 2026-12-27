@@ -9,7 +9,7 @@ import 'azan_catalog.dart';
 import 'overlay_bridge.dart';
 import 'prayer_times_service.dart';
 
-/// وحدة التحكم المركزية لتطبيق «المؤذن النور» المستقل
+/// وحدة التحكم المركزية لتطبيق «المؤذن» المستقل (الإصدار 2.0.0)
 class MuezzinController extends ChangeNotifier {
   SharedPreferences? _prefs;
 
@@ -41,6 +41,7 @@ class MuezzinController extends ChangeNotifier {
   bool azanEnabled = true;
   String defaultMuezzinId = 'abdelbaset';
   String fajrMuezzinId = 'fajr_makkah';
+  String azanBgStyle = 'auto'; // auto, makkah, madinah, aqsa, fajr
   bool preAzanEnabled = true;
   int preAzanMinutes = 10;
   bool respectSilentMode = false;
@@ -63,7 +64,16 @@ class MuezzinController extends ChangeNotifier {
   // الأذكار العائمة الاحترافية والنغمات المخصصة
   bool alertsEnabled = true;
   int alertIntervalMinutes = 15;
-  List<String> alertGroups = ['تسبيح', 'استغفار', 'صلاة على النبي', 'أدعية'];
+  List<String> alertGroups = [
+    'تسبيح',
+    'استغفار',
+    'صلاة على النبي',
+    'أدعية',
+    'أذكار الصباح',
+    'أذكار المساء',
+    'أذكار بعد الصلاة',
+    'أذكار النوم والحفظ',
+  ];
   bool quietHoursEnabled = true;
   int quietStartHour = 23;
   int quietEndHour = 5;
@@ -77,9 +87,12 @@ class MuezzinController extends ChangeNotifier {
   int overlayDurationSec = 14;
   String overlayFontSize = 'medium';
 
-  // عدّاد أذكار اليوم السريع
+  // عدّاد أذكار اليوم + المسبحة الإلكترونية الذكية
   Map<String, int> dailyDhikrCounts = {};
   int sessionTasbihTotal = 0;
+  int smartTasbihIndex = 0;
+  int smartTasbihCount = 0;
+  int smartTasbihTarget = 33;
 
   CalculationMethodOption get activeMethod =>
       CalculationMethodOption.byId(calculationMethodId);
@@ -290,6 +303,7 @@ class MuezzinController extends ChangeNotifier {
     bool? enabled,
     String? muezzinId,
     String? fajrVoiceId,
+    String? bgStyle,
     bool? preEnabled,
     int? preMinutes,
     bool? respectSilent,
@@ -310,6 +324,10 @@ class MuezzinController extends ChangeNotifier {
     if (fajrVoiceId != null) {
       fajrMuezzinId = fajrVoiceId;
       await _prefs?.setString('azan_fajr_muezzin', fajrVoiceId);
+    }
+    if (bgStyle != null) {
+      azanBgStyle = bgStyle;
+      await _prefs?.setString('azan_bg_style', bgStyle);
     }
     if (preEnabled != null) {
       preAzanEnabled = preEnabled;
@@ -407,6 +425,7 @@ class MuezzinController extends ChangeNotifier {
       fajrGradual: fajrGradualVolume,
       vibrate: azanVibrate,
       showScreen: azanShowScreen,
+      bgStyle: azanBgStyle,
       alarms: alarms,
     );
   }
@@ -546,5 +565,59 @@ class MuezzinController extends ChangeNotifier {
   void resetDailyDhikr(String id) {
     dailyDhikrCounts[id] = 0;
     notifyListeners();
+  }
+
+  /// المسبحة الإلكترونية الذكية
+  Future<void> setSmartTasbihPreset(int index) async {
+    smartTasbihIndex = index.clamp(0, DhikrPool.tasbihPresets.length - 1);
+    smartTasbihCount = 0;
+    smartTasbihTarget = DhikrPool.tasbihPresets[smartTasbihIndex].$3;
+    await _prefs?.setInt('smart_tasbih_index', smartTasbihIndex);
+    await _prefs?.setInt('smart_tasbih_count', 0);
+    await _prefs?.setInt('smart_tasbih_target', smartTasbihTarget);
+    notifyListeners();
+  }
+
+  Future<void> setSmartTasbihTarget(int target) async {
+    smartTasbihTarget = target;
+    await _prefs?.setInt('smart_tasbih_target', target);
+    notifyListeners();
+  }
+
+  Future<bool> incrementSmartTasbih() async {
+    smartTasbihCount++;
+    sessionTasbihTotal++;
+    final completed = smartTasbihCount == smartTasbihTarget;
+    await _prefs?.setInt('smart_tasbih_count', smartTasbihCount);
+    await _prefs?.setInt('session_tasbih_total', sessionTasbihTotal);
+    notifyListeners();
+    return completed;
+  }
+
+  Future<void> resetSmartTasbih() async {
+    smartTasbihCount = 0;
+    await _prefs?.setInt('smart_tasbih_count', 0);
+    notifyListeners();
+  }
+
+  /// أوقات الفضيلة اليومية: الضحى، منتصف الليل الشرعي، الثلث الأخير لقيام الليل
+  ({DateTime duhaStart, DateTime duhaEnd, DateTime midnight, DateTime lastThird})
+      virtueTimesFor(DateTime date) {
+    final today = calculatePrayersFor(date);
+    final tomorrow = calculatePrayersFor(date.add(const Duration(days: 1)));
+    final sunrise = today.firstWhere((e) => e.key == 'sunrise').time;
+    final dhuhr = today.firstWhere((e) => e.key == 'dhuhr').time;
+    final maghrib = today.firstWhere((e) => e.key == 'maghrib').time;
+    final nextFajr = tomorrow.firstWhere((e) => e.key == 'fajr').time;
+    final nightDuration = nextFajr.difference(maghrib);
+    final midnight = maghrib.add(Duration(seconds: nightDuration.inSeconds ~/ 2));
+    final lastThird =
+        maghrib.add(Duration(seconds: (nightDuration.inSeconds * 2) ~/ 3));
+    return (
+      duhaStart: sunrise.add(const Duration(minutes: 15)),
+      duhaEnd: dhuhr.subtract(const Duration(minutes: 15)),
+      midnight: midnight,
+      lastThird: lastThird,
+    );
   }
 }

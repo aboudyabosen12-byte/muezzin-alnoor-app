@@ -5,7 +5,7 @@ import '../constants/app_constants.dart';
 import '../theme/app_theme.dart';
 import 'islamic_card.dart';
 
-/// بطاقة المطور الفاخرة لتطبيق المؤذن النور: عبده هانى - 01003454792
+/// بطاقة المطور الفاخرة لتطبيق المؤذن: عبده هانى - 01003454792
 class DeveloperCard extends StatelessWidget {
   final AppPalette palette;
 
@@ -120,7 +120,7 @@ class DeveloperCard extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           const Text(
-            'يسعدنا تواصلكم لأي اقتراحات أو تطوير مميزات جديدة لتطبيق المؤذن النور. نسأل الله أن يجعله صدقة جارية نافعة.',
+            'يسعدنا تواصلكم لأي اقتراحات أو تطوير مميزات جديدة لتطبيق المؤذن. نسأل الله أن يجعله صدقة جارية نافعة.',
             style: TextStyle(fontSize: 12.5, height: 1.6, color: Colors.white70),
           ),
           const SizedBox(height: 14),

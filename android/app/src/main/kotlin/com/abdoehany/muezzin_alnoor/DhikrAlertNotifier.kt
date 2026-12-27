@@ -329,8 +329,13 @@ object DhikrAlertNotifier {
             putExtra(DhikrOverlayService.EXTRA_PLAY_FEEDBACK, playFeedback)
         }
         return runCatching {
-            context.startService(serviceIntent) != null
-        }.getOrDefault(false)
+            androidx.core.content.ContextCompat.startForegroundService(context, serviceIntent)
+            true
+        }.getOrElse {
+            runCatching {
+                context.startService(serviceIntent) != null
+            }.getOrDefault(false)
+        }
     }
 
     fun postPublicNotification(
@@ -387,13 +392,13 @@ object DhikrAlertNotifier {
 
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("۞ نور المؤذن • ذكّر قلبك بالله")
+            .setContentTitle("۞ المؤذن • ذكّر قلبك بالله")
             .setContentText(dhikrText)
             .setStyle(
                 NotificationCompat.BigTextStyle()
                     .setBigContentTitle("۞ ذكّر قلبك بالله")
                     .bigText(dhikrText)
-                    .setSummaryText("المؤذن النور")
+                    .setSummaryText("المؤذن")
             )
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(

@@ -4,7 +4,7 @@ import '../../core/services/hijri_date_service.dart';
 import '../../core/services/muezzin_controller.dart';
 import '../../core/widgets/islamic_card.dart';
 
-/// شاشة التقويم الهجري والميلادي التفاعلي لتطبيق المؤذن النور
+/// شاشة التقويم الهجري والميلادي التفاعلي لتطبيق المؤذن
 class CalendarScreen extends StatefulWidget {
   final MuezzinController ctrl;
 

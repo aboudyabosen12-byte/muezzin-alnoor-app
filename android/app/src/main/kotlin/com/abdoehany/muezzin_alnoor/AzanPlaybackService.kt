@@ -25,10 +25,9 @@ import androidx.core.content.ContextCompat
 import java.io.File
 
 /**
- * خدمة تشغيل الأذان الكامل في الخلفية (تعمل حتى مع قفل الشاشة وإغلاق التطبيق)
- * - تستخدم قناة USAGE_ALARM لضمان وضوح الصوت حتى لو كانت الوسائط منخفضة
- * - تدعم جميع أصوات المؤذنين المدمجة أو المحمّلة + التدرج الهادئ للصوت (خاصة للفجر)
- * - تُرسل إشعاراً لإيقاف الراديو تلقائياً أثناء الأذان
+ * خدمة تشغيل الأذان الكامل في الخلفية — تطبيق «المؤذن»
+ * - ربط صريح ومباشر بكل ملفات R.raw.* لضمان عمل جميع أصوات المؤذنين العشرة أوفلاين
+ * - تدعم إيقافاً فورياً من الشاشة أو الإشعار + غفوة ٥ دقائق + خلفية الكعبة والمساجد
  */
 class AzanPlaybackService : Service() {
 
@@ -70,6 +69,10 @@ class AzanPlaybackService : Service() {
         val gradualVolume = intent?.getBooleanExtra(EXTRA_GRADUAL_VOLUME, false) ?: false
         val vibrateEnabled = intent?.getBooleanExtra(EXTRA_VIBRATE, true) ?: true
         val showScreen = intent?.getBooleanExtra(EXTRA_SHOW_SCREEN, true) ?: true
+        val prefs = getSharedPreferences(AzanAlarmReceiver.PREFS_NAME, Context.MODE_PRIVATE)
+        val bgStyle = intent?.getStringExtra(EXTRA_BG_STYLE)
+            ?: prefs.getString(AzanAlarmReceiver.KEY_BG_STYLE, "auto")
+            ?: "auto"
         isPreview = intent?.getBooleanExtra(EXTRA_IS_PREVIEW, false) ?: false
 
         // إبلاغ التطبيق بإيقاف الراديو فوراً عند بدء الأذان
@@ -80,7 +83,7 @@ class AzanPlaybackService : Service() {
         })
 
         ensureChannel()
-        val notif = buildAzanNotification(prayerName, prayerTime, muezzinName)
+        val notif = buildAzanNotification(prayerKey, prayerName, prayerTime, cityName, muezzinName, bgStyle)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } else {
@@ -91,13 +94,15 @@ class AzanPlaybackService : Service() {
             triggerAzanVibration()
         }
 
-        if (showScreen && !isPreview) {
+        if (showScreen) {
             val screenIntent = Intent(this, AzanScreenActivity::class.java).apply {
                 putExtra(EXTRA_PRAYER_KEY, prayerKey)
                 putExtra(EXTRA_PRAYER_NAME, prayerName)
                 putExtra(EXTRA_PRAYER_TIME, prayerTime)
                 putExtra(EXTRA_CITY_NAME, cityName)
                 putExtra(EXTRA_MUEZZIN_NAME, muezzinName)
+                putExtra(EXTRA_BG_STYLE, bgStyle)
+                putExtra(EXTRA_IS_PREVIEW, isPreview)
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -112,7 +117,6 @@ class AzanPlaybackService : Service() {
         val shouldPlayAudio = (mode == "full" || mode == "short") && !(respectSilent && isPhoneSilent && !isPreview)
 
         if (!shouldPlayAudio) {
-            // في وضع الاهتزاز أو الصامت: نُبقي الإشعار قليلاً ثم نُنهي الخدمة
             handler.postDelayed({ stopAzanAndFinish() }, 6_000L)
             return START_NOT_STICKY
         }
@@ -146,8 +150,14 @@ class AzanPlaybackService : Service() {
                 player.setDataSource(customFile.absolutePath)
             } else {
                 val resId = resolveRawResId(rawName)
-                val uri = Uri.parse("android.resource://$packageName/$resId")
-                player.setDataSource(this, uri)
+                val afd = resources.openRawResourceFd(resId)
+                if (afd != null) {
+                    player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                    afd.close()
+                } else {
+                    val uri = Uri.parse("android.resource://$packageName/$resId")
+                    player.setDataSource(this, uri)
+                }
             }
             player.setOnCompletionListener { stopAzanAndFinish() }
             player.setOnErrorListener { _, _, _ ->
@@ -167,25 +177,57 @@ class AzanPlaybackService : Service() {
         }.getOrDefault(false)
 
         if (!ok) {
-            // ارتداد آمن لأول صوت مدمج في حال تعذّر الملف المحمّل
             runCatching {
                 player.reset()
                 player.setAudioAttributes(attrs)
-                val fallbackUri = Uri.parse("android.resource://$packageName/${R.raw.azan_abdelbaset}")
-                player.setDataSource(this, fallbackUri)
+                val resId = resolveRawResId(rawName)
+                val uri = Uri.parse("android.resource://$packageName/$resId")
+                player.setDataSource(this, uri)
                 player.setOnCompletionListener { stopAzanAndFinish() }
                 player.prepare()
                 player.start()
             }.onFailure {
-                stopAzanAndFinish()
+                runCatching {
+                    player.reset()
+                    player.setAudioAttributes(attrs)
+                    val fallbackUri = Uri.parse("android.resource://$packageName/${R.raw.azan_abdelbaset}")
+                    player.setDataSource(this, fallbackUri)
+                    player.setOnCompletionListener { stopAzanAndFinish() }
+                    player.prepare()
+                    player.start()
+                }.onFailure {
+                    stopAzanAndFinish()
+                }
             }
         }
     }
 
+    /**
+     * ربط مباشر وصريح لكل ملفات الأذان والتنبيهات داخل res/raw
+     * يمنع R8 / shrinkResources من حذف أي صوت مؤذن نهائياً
+     */
     private fun resolveRawResId(name: String): Int {
-        val clean = name.replace(".mp3", "").replace(".wav", "").lowercase()
-        val id = resources.getIdentifier(clean, "raw", packageName)
-        return if (id != 0) id else R.raw.azan_abdelbaset
+        return when (name.replace(".mp3", "").replace(".wav", "").trim().lowercase()) {
+            "azan_abdelbaset", "abdelbaset" -> R.raw.azan_abdelbaset
+            "azan_minshawi", "minshawi" -> R.raw.azan_minshawi
+            "azan_makkah", "makkah" -> R.raw.azan_makkah
+            "azan_madinah", "madinah" -> R.raw.azan_madinah
+            "azan_afasy", "afasy" -> R.raw.azan_afasy
+            "azan_qatami", "qatami" -> R.raw.azan_qatami
+            "azan_aqsa", "aqsa" -> R.raw.azan_aqsa
+            "azan_fajr_makkah", "fajr_makkah" -> R.raw.azan_fajr_makkah
+            "azan_fajr_cairo", "fajr_cairo" -> R.raw.azan_fajr_cairo
+            "azan_fajr_madinah", "fajr_madinah" -> R.raw.azan_fajr_madinah
+            "azan_pre_alert", "pre_alert" -> R.raw.azan_pre_alert
+            else -> {
+                val id = resources.getIdentifier(
+                    name.replace(".mp3", "").replace(".wav", "").lowercase(),
+                    "raw",
+                    packageName
+                )
+                if (id != 0) id else R.raw.azan_abdelbaset
+            }
+        }
     }
 
     private fun ensureChannel() {
@@ -198,7 +240,7 @@ class AzanPlaybackService : Service() {
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
                     description = "تشغيل الأذان في موعد كل صلاة وعرض شاشة الأذان"
-                    setSound(null, null) // الصوت يُدار عبر MediaPlayer على قناة المنبه
+                    setSound(null, null)
                     enableVibration(false)
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                     setBypassDnd(true)
@@ -209,9 +251,12 @@ class AzanPlaybackService : Service() {
     }
 
     private fun buildAzanNotification(
+        prayerKey: String,
         prayerName: String,
         prayerTime: String,
-        muezzinName: String
+        cityName: String,
+        muezzinName: String,
+        bgStyle: String
     ): Notification {
         val stopIntent = Intent(this, AzanPlaybackService::class.java).apply {
             action = ACTION_STOP
@@ -224,9 +269,12 @@ class AzanPlaybackService : Service() {
         )
 
         val openIntent = Intent(this, AzanScreenActivity::class.java).apply {
+            putExtra(EXTRA_PRAYER_KEY, prayerKey)
             putExtra(EXTRA_PRAYER_NAME, prayerName)
             putExtra(EXTRA_PRAYER_TIME, prayerTime)
+            putExtra(EXTRA_CITY_NAME, cityName)
             putExtra(EXTRA_MUEZZIN_NAME, muezzinName)
+            putExtra(EXTRA_BG_STYLE, bgStyle)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
         val openPi = PendingIntent.getActivity(
@@ -246,7 +294,7 @@ class AzanPlaybackService : Service() {
             .setOngoing(true)
             .setContentIntent(openPi)
             .setFullScreenIntent(openPi, !isPreview)
-            .addAction(0, "إيقاف الأذان", stopPi)
+            .addAction(0, "■ إيقاف الأذان", stopPi)
             .build()
     }
 
@@ -273,7 +321,7 @@ class AzanPlaybackService : Service() {
         runCatching {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "muezzin:azan_playback").apply {
-                acquire(4 * 60_000L) // حد أقصى 4 دقائق للأذان
+                acquire(4 * 60_000L)
             }
         }
     }
@@ -281,6 +329,8 @@ class AzanPlaybackService : Service() {
     private fun releasePlayer() {
         runCatching {
             mediaPlayer?.stop()
+        }
+        runCatching {
             mediaPlayer?.release()
         }
         mediaPlayer = null
@@ -298,6 +348,10 @@ class AzanPlaybackService : Service() {
             setPackage(packageName)
             putExtra(EXTRA_PLAYING, false)
         })
+        runCatching {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(NOTIF_ID)
+        }
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         stopSelf()
     }
@@ -330,6 +384,7 @@ class AzanPlaybackService : Service() {
         const val EXTRA_VIBRATE = "extra_vibrate"
         const val EXTRA_SHOW_SCREEN = "extra_show_screen"
         const val EXTRA_IS_PREVIEW = "extra_is_preview"
+        const val EXTRA_BG_STYLE = "extra_bg_style"
 
         fun start(context: Context, intentExtras: Intent.() -> Unit) {
             val intent = Intent(context, AzanPlaybackService::class.java).apply(intentExtras)
@@ -340,9 +395,17 @@ class AzanPlaybackService : Service() {
 
         fun stop(context: Context) {
             runCatching {
-                context.startService(
-                    Intent(context, AzanPlaybackService::class.java).apply { action = ACTION_STOP }
-                )
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.cancel(NOTIF_ID)
+            }
+            runCatching {
+                context.stopService(Intent(context, AzanPlaybackService::class.java))
+            }
+            runCatching {
+                context.sendBroadcast(Intent(ACTION_AZAN_STATE).apply {
+                    setPackage(context.packageName)
+                    putExtra(EXTRA_PLAYING, false)
+                })
             }
         }
     }

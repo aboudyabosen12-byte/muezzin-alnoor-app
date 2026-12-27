@@ -1,16 +1,18 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/services/azan_bridge.dart';
 import '../../core/services/hijri_date_service.dart';
 import '../../core/services/muezzin_controller.dart';
+import '../../core/services/overlay_bridge.dart';
 import '../../core/services/prayer_times_service.dart';
 import '../../core/widgets/islamic_card.dart';
 import '../settings/azan_settings_screen.dart';
 import '../settings/settings_screen.dart';
 
-/// الواجهة الرئيسية لتطبيق «المؤذن النور» — تصميم ملكي زمردي وذهبي فائق الوضوح
+/// الواجهة الرئيسية لتطبيق «المؤذن» — تصميم ملكي فاخر بصور الكعبة والمساجد
 class HomeAzanScreen extends StatefulWidget {
   final MuezzinController ctrl;
   final ValueChanged<int> onNavigateTab;
@@ -25,15 +27,19 @@ class HomeAzanScreen extends StatefulWidget {
   State<HomeAzanScreen> createState() => _HomeAzanScreenState();
 }
 
-class _HomeAzanScreenState extends State<HomeAzanScreen> {
+class _HomeAzanScreenState extends State<HomeAzanScreen>
+    with WidgetsBindingObserver {
   Timer? _ticker;
   DateTime _now = DateTime.now();
+  bool _canOverlay = true;
 
   MuezzinController get c => widget.ctrl;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _checkOverlay();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _now = DateTime.now());
     });
@@ -41,8 +47,38 @@ class _HomeAzanScreenState extends State<HomeAzanScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkOverlay();
+  }
+
+  Future<void> _checkOverlay() async {
+    final ok = await OverlayBridge.canDrawOverlays();
+    if (mounted && ok != _canOverlay) setState(() => _canOverlay = ok);
+  }
+
+  Future<void> _copyTodayTimes(List<PrayerTimeEntry> times, String hijriStr) async {
+    final buf = StringBuffer()
+      ..writeln('۞ مواقيت الصلاة اليوم — تطبيق المؤذن')
+      ..writeln('المدينة: ${c.cityName}')
+      ..writeln('التاريخ الهجري: $hijriStr')
+      ..writeln('─────────────────');
+    for (final p in times) {
+      buf.writeln('${p.name}: ${AppConstants.formatPrayerTime(p.time)}');
+    }
+    buf.writeln('─────────────────');
+    buf.write('تطوير ${AppConstants.developerName} (${AppConstants.developerPhone})');
+    await Clipboard.setData(ClipboardData(text: buf.toString()));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم نسخ مواقيت الصلاة اليوم للمشاركة ✓')),
+      );
+    }
   }
 
   void _pickCity() {
@@ -637,6 +673,79 @@ class _HomeAzanScreenState extends State<HomeAzanScreen> {
           ),
           const SizedBox(height: 10),
 
+          // بطاقة أوقات الفضيلة اليومية (الضحى • منتصف الليل • الثلث الأخير)
+          Builder(
+            builder: (_) {
+              final vt = c.virtueTimesFor(_now);
+              return Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.nights_stay_rounded,
+                              color: cs.secondary, size: 20),
+                          const SizedBox(width: 8),
+                          Text(
+                            'أوقات الفضيلة وقيام الليل',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13.5,
+                              color: cs.primary,
+                            ),
+                          ),
+                          const Spacer(),
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                            onPressed: () => _copyTodayTimes(
+                                times, hijri.formatArabic()),
+                            icon: const Icon(Icons.copy_rounded, size: 16),
+                            label: const Text('نسخ المواقيت',
+                                style: TextStyle(fontSize: 11.5)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _VirtuePill(
+                              label: 'بداية الضحى',
+                              time: AppConstants.formatPrayerTime(vt.duhaStart),
+                              cs: cs,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: _VirtuePill(
+                              label: 'منتصف الليل',
+                              time: AppConstants.formatPrayerTime(vt.midnight),
+                              cs: cs,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: _VirtuePill(
+                              label: 'الثلث الأخير',
+                              time: AppConstants.formatPrayerTime(vt.lastThird),
+                              cs: cs,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+
           // اختصارات سريعة
           Row(
             children: [
@@ -644,18 +753,93 @@ class _HomeAzanScreenState extends State<HomeAzanScreen> {
                 child: OutlinedButton.icon(
                   onPressed: () => widget.onNavigateTab(2),
                   icon: const Icon(Icons.radio_rounded, size: 18),
-                  label: const Text('الراديو المباشر', style: TextStyle(fontSize: 12)),
+                  label: const Text('الراديو', style: TextStyle(fontSize: 12)),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () => widget.onNavigateTab(3),
                   icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                  label: const Text('الأذكار العائمة', style: TextStyle(fontSize: 12)),
+                  label: const Text('الأذكار', style: TextStyle(fontSize: 12)),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => widget.onNavigateTab(4),
+                  icon: const Icon(Icons.fingerprint_rounded, size: 18),
+                  label: const Text('المسبحة', style: TextStyle(fontSize: 12)),
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 8),
+          if (!_canOverlay)
+            Card(
+              color: cs.secondaryContainer.withValues(alpha: 0.45),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+                side: BorderSide(color: cs.secondary, width: 1.3),
+              ),
+              child: ListTile(
+                leading: Icon(Icons.layers_rounded, color: cs.secondary),
+                title: const Text(
+                  'فعّل ظهور الذكر عائماً فوق التطبيقات',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                ),
+                subtitle: const Text(
+                  'اضغط للسماح بالعرض فوق واتساب وتيك توك وباقي التطبيقات',
+                  style: TextStyle(fontSize: 11),
+                ),
+                trailing: FilledButton.tonal(
+                  onPressed: () => OverlayBridge.requestOverlayPermission(),
+                  child: const Text('تفعيل'),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VirtuePill extends StatelessWidget {
+  final String label;
+  final String time;
+  final ColorScheme cs;
+
+  const _VirtuePill({
+    required this.label,
+    required this.time,
+    required this.cs,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+      decoration: BoxDecoration(
+        color: cs.primaryContainer.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: cs.outline.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 10.5, color: cs.onSurfaceVariant),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            time,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+              color: cs.primary,
+            ),
           ),
         ],
       ),

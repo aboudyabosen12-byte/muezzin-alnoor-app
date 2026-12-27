@@ -148,7 +148,7 @@ class DhikrLockScreenActivity : Activity() {
         )
 
         val subtitleView = TextView(this).apply {
-            text = "۞ المؤذن النور والسنة • حان وقت ذكر الله ۞"
+            text = "۞ المؤذن • حان وقت ذكر الله ۞"
             setTextColor(Color.parseColor("#CCFAF4E6"))
             textSize = 13.5f
             if (cairoFont != null) typeface = cairoFont
@@ -439,7 +439,7 @@ class DhikrLockScreenActivity : Activity() {
         )
 
         val devFooter = TextView(this).apply {
-            text = "المؤذن النور والسنة • تطوير عبده هانى"
+            text = "المؤذن • تطوير عبده هانى"
             setTextColor(Color.parseColor("#88FAF4E6"))
             textSize = 11f
             if (cairoFont != null) typeface = cairoFont

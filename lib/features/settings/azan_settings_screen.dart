@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/services/azan_bridge.dart';
@@ -5,7 +6,7 @@ import '../../core/services/azan_catalog.dart';
 import '../../core/services/muezzin_controller.dart';
 import '../../core/widgets/islamic_card.dart';
 
-/// شاشة إعدادات المؤذن الكاملة + طرق الحساب + تعديل الدقائق + مكتبة تحميل أصوات المؤذنين
+/// شاشة إعدادات المؤذن الكاملة + معرض صور الكعبة والمساجد + مكتبة تحميل الأصوات
 class AzanSettingsScreen extends StatefulWidget {
   final MuezzinController ctrl;
 
@@ -19,6 +20,7 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> {
   Set<String> _downloadedIds = {};
   final Set<String> _downloadingIds = {};
   String? _previewingId;
+  StreamSubscription<bool>? _stateSub;
 
   MuezzinController get c => widget.ctrl;
 
@@ -26,6 +28,17 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> {
   void initState() {
     super.initState();
     _loadDownloaded();
+    _stateSub = AzanBridge.instance.azanPlayingStream.listen((playing) {
+      if (!playing && mounted && _previewingId != null) {
+        setState(() => _previewingId = null);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _stateSub?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadDownloaded() async {
@@ -59,6 +72,7 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> {
       prayerName: v.isFajr ? 'الفجر' : 'الظهر',
       prayerKey: v.isFajr ? 'fajr' : 'dhuhr',
       openScreen: openScreen,
+      bgStyle: c.azanBgStyle,
     );
   }
 
@@ -168,16 +182,117 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: cs.secondary,
-                        foregroundColor: const Color(0xFF141106),
-                      ),
-                      onPressed: () => _preview(active, openScreen: true),
-                      icon: const Icon(Icons.fullscreen_rounded),
-                      label: const Text('اختبر شاشة الأذان الكاملة الآن'),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: cs.secondary,
+                              foregroundColor: const Color(0xFF141106),
+                            ),
+                            onPressed: () => _preview(active, openScreen: true),
+                            icon: const Icon(Icons.fullscreen_rounded),
+                            label: const Text('اختبر شاشة الأذان الآن'),
+                          ),
+                        ),
+                        if (_previewingId != null) ...[
+                          const SizedBox(width: 8),
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFFC22B30),
+                              foregroundColor: Colors.white,
+                            ),
+                            onPressed: () {
+                              AzanBridge.instance.stopAzan();
+                              setState(() => _previewingId = null);
+                            },
+                            icon: const Icon(Icons.stop_rounded),
+                            label: const Text('إيقاف'),
+                          ),
+                        ],
+                      ],
                     ),
                   ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              _Sec('خلفية شاشة الأذان (صور الكعبة والمساجد)'),
+              SizedBox(
+                height: 162,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: AzanBackgroundOption.all.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 10),
+                  itemBuilder: (_, idx) {
+                    final bg = AzanBackgroundOption.all[idx];
+                    final sel = c.azanBgStyle == bg.id;
+                    return GestureDetector(
+                      onTap: () => c.updateAzanSettings(bgStyle: bg.id),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        width: 112,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: sel ? cs.secondary : cs.outline,
+                            width: sel ? 2.5 : 1,
+                          ),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Image.asset(bg.assetPath, fit: BoxFit.cover),
+                              Container(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Colors.black.withValues(alpha: 0.15),
+                                      Colors.black.withValues(alpha: 0.85),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              if (sel)
+                                Positioned(
+                                  top: 8,
+                                  left: 8,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(3),
+                                    decoration: BoxDecoration(
+                                      color: cs.secondary,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(Icons.check_rounded,
+                                        size: 14, color: Color(0xFF141106)),
+                                  ),
+                                ),
+                              Positioned(
+                                right: 8,
+                                left: 8,
+                                bottom: 8,
+                                child: Text(
+                                  bg.name,
+                                  maxLines: 2,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 11,
+                                    height: 1.2,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
               const SizedBox(height: 16),

@@ -5,6 +5,10 @@ enum AppPalette {
   mushafIvory,
   obsidianNight,
   royalSapphire,
+  kaabaNight,
+  nabawiGreen,
+  amberOud,
+  damaskRose,
 }
 
 class PaletteMetadata {
@@ -41,6 +45,24 @@ class AppTheme {
       lightSurface: Color(0xFFF6F7F2),
     ),
     PaletteMetadata(
+      id: AppPalette.kaabaNight,
+      name: 'الكعبة الليلي والذهب',
+      subtitle: 'فخامة الكسوة السوداء وخيوط الذهب الخالص',
+      primary: Color(0xFF1F1B14),
+      accent: Color(0xFFE6BE53),
+      darkSurface: Color(0xFF0B0907),
+      lightSurface: Color(0xFFF9F6EE),
+    ),
+    PaletteMetadata(
+      id: AppPalette.nabawiGreen,
+      name: 'المسجد النبوي الأخضر',
+      subtitle: 'سكينة القبة الخضراء وأنس المدينة المنورة',
+      primary: Color(0xFF0F7657),
+      accent: Color(0xFF9FE6C6),
+      darkSurface: Color(0xFF071A14),
+      lightSurface: Color(0xFFF1F9F5),
+    ),
+    PaletteMetadata(
       id: AppPalette.mushafIvory,
       name: 'العاجي الذهبي الكلاسيكي',
       subtitle: 'طراز دافئ ومريح للعين في النهار',
@@ -50,6 +72,33 @@ class AppTheme {
       lightSurface: Color(0xFFFBF6EA),
     ),
     PaletteMetadata(
+      id: AppPalette.royalSapphire,
+      name: 'الأزرق اللازوردي الملكي',
+      subtitle: 'أناقة عصرية بدرجات النيلي والذهب',
+      primary: Color(0xFF17456E),
+      accent: Color(0xFFC8A04A),
+      darkSurface: Color(0xFF0B1420),
+      lightSurface: Color(0xFFF3F6FA),
+    ),
+    PaletteMetadata(
+      id: AppPalette.amberOud,
+      name: 'العنبر والعود الدافئ',
+      subtitle: 'دفء المساجد التاريخية والفوانيس الذهبية',
+      primary: Color(0xFF7A4119),
+      accent: Color(0xFFE5AC56),
+      darkSurface: Color(0xFF180F08),
+      lightSurface: Color(0xFFFBF5EE),
+    ),
+    PaletteMetadata(
+      id: AppPalette.damaskRose,
+      name: 'الورد الدمشقي الهادئ',
+      subtitle: 'لمسة شرقية ناعمة بدرجات العقيقي والذهبي',
+      primary: Color(0xFF6D2940),
+      accent: Color(0xFFE6B59C),
+      darkSurface: Color(0xFF190C11),
+      lightSurface: Color(0xFFFBF4F6),
+    ),
+    PaletteMetadata(
       id: AppPalette.obsidianNight,
       name: 'الليلي العميق (أوبسيديان)',
       subtitle: 'أقصى راحة للعين في الإضاءة المنخفضة',
@@ -57,15 +106,6 @@ class AppTheme {
       accent: Color(0xFFD9B662),
       darkSurface: Color(0xFF0A0F0E),
       lightSurface: Color(0xFFF0F4F3),
-    ),
-    PaletteMetadata(
-      id: AppPalette.royalSapphire,
-      name: 'الأزرق الملكي الهادئ',
-      subtitle: 'أناقة عصرية بدرجات النيلي والذهب',
-      primary: Color(0xFF17456E),
-      accent: Color(0xFFC8A04A),
-      darkSurface: Color(0xFF0B1420),
-      lightSurface: Color(0xFFF3F6FA),
     ),
   ];
 
@@ -228,11 +268,11 @@ class AppTheme {
     );
   }
 
-  /// خط مصحف المدينة الشريف الرسمي (مجمع الملك فهد) للآيات القرآنية
+  /// خط النسخ الكلاسيكي للآيات القرآنية
   static TextStyle quranStyle(BuildContext context, {double size = 24, Color? color, FontWeight weight = FontWeight.w400}) {
     final cs = Theme.of(context).colorScheme;
     return TextStyle(
-      fontFamily: 'UthmanicHafs',
+      fontFamily: 'Amiri',
       fontSize: size,
       height: 2.0,
       color: color ?? cs.onSurface,

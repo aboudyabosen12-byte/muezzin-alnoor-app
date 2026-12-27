@@ -36,6 +36,7 @@ class MainActivity : FlutterActivity() {
                     val fajrGradual = call.argument<Boolean>("fajrGradual") ?: true
                     val vibrate = call.argument<Boolean>("vibrate") ?: true
                     val showScreen = call.argument<Boolean>("showScreen") ?: true
+                    val bgStyle = call.argument<String>("bgStyle") ?: "auto"
                     val scheduleJson = call.argument<String>("scheduleJson") ?: "[]"
 
                     val prefs = getSharedPreferences(AzanAlarmReceiver.PREFS_NAME, Context.MODE_PRIVATE)
@@ -47,6 +48,7 @@ class MainActivity : FlutterActivity() {
                         .putBoolean(AzanAlarmReceiver.KEY_FAJR_GRADUAL, fajrGradual)
                         .putBoolean(AzanAlarmReceiver.KEY_VIBRATE, vibrate)
                         .putBoolean(AzanAlarmReceiver.KEY_SHOW_SCREEN, showScreen)
+                        .putString(AzanAlarmReceiver.KEY_BG_STYLE, bgStyle)
                         .putString(AzanAlarmReceiver.KEY_SCHEDULE_JSON, scheduleJson)
                         .apply()
 
@@ -65,6 +67,10 @@ class MainActivity : FlutterActivity() {
                     val prayerKey = call.argument<String>("prayerKey") ?: "dhuhr"
                     val openScreen = call.argument<Boolean>("openScreen") ?: false
                     val mode = call.argument<String>("mode") ?: "full"
+                    val prefs = getSharedPreferences(AzanAlarmReceiver.PREFS_NAME, Context.MODE_PRIVATE)
+                    val bgStyle = call.argument<String>("bgStyle")
+                        ?: prefs.getString(AzanAlarmReceiver.KEY_BG_STYLE, "auto")
+                        ?: "auto"
 
                     AzanPlaybackService.start(this) {
                         putExtra(AzanPlaybackService.EXTRA_PRAYER_KEY, prayerKey)
@@ -76,7 +82,8 @@ class MainActivity : FlutterActivity() {
                         }
                         putExtra(AzanPlaybackService.EXTRA_MODE, mode)
                         putExtra(AzanPlaybackService.EXTRA_SHOW_SCREEN, openScreen)
-                        putExtra(AzanPlaybackService.EXTRA_IS_PREVIEW, !openScreen)
+                        putExtra(AzanPlaybackService.EXTRA_BG_STYLE, bgStyle)
+                        putExtra(AzanPlaybackService.EXTRA_IS_PREVIEW, true)
                         putExtra(AzanPlaybackService.EXTRA_VIBRATE, false)
                     }
                     result.success(true)

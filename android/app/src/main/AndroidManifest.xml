@@ -15,7 +15,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
-        android:label="المؤذن النور"
+        android:label="المؤذن"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -84,7 +84,12 @@
         <!-- خدمة عرض بطاقة الذكر العائمة الاحترافية فوق جميع التطبيقات -->
         <service
             android:name=".DhikrOverlayService"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Displays floating Islamic dhikr reminder card over other apps when scheduled by the user" />
+        </service>
 
         <!-- أزرار الإجراءات السريعة داخل إشعارات الأذكار -->
         <receiver
