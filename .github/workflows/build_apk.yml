@@ -1,0 +1,68 @@
+name: Build Muezzin Al-Noor APK & AAB
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.0'
+          channel: 'stable'
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze & Test
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Build Release APK (Direct Phone Install)
+        run: flutter build apk --release
+
+      - name: Build Release AAB (Google Play Store)
+        run: flutter build appbundle --release
+
+      - name: Copy Artifacts
+        run: |
+          ls -lh build/app/outputs/flutter-apk/app-release.apk
+          ls -lh build/app/outputs/bundle/release/app-release.aab
+          cp build/app/outputs/flutter-apk/app-release.apk muezzin-alnoor-v1.0.0.apk
+          cp build/app/outputs/bundle/release/app-release.aab muezzin-alnoor-v1.0.0.aab
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: muezzin-alnoor-v1.0.0-apk
+          path: muezzin-alnoor-v1.0.0.apk
+          retention-days: 90
+
+      - name: Publish Direct Download Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete v1.0.0 --yes 2>/dev/null || true
+          git tag -f v1.0.0
+          git push -f origin v1.0.0
+          gh release create v1.0.0 muezzin-alnoor-v1.0.0.apk muezzin-alnoor-v1.0.0.aab \
+            --title "المؤذن النور v1.0.0 - تطبيق مؤذن مستقل متكامل" \
+            --notes "تطبيق المؤذن النور المستقل (APK للتثبيت المباشر + AAB لمتجر Google Play): (1) أذان تلقائي كامل في الخلفية عبر AlarmManager.setAlarmClock مع شاشة أذان ملكية فوق شاشة القفل ودعاء بعد الأذان، (2) ١٠ أصوات مؤذنين حقيقية مدمجة أوفلاين + مكتبة تحميل أصوات إضافية، (3) أذكار عائمة احترافية بـ ٤ تصميمات فاخرة و٤ نغمات مخصصة مدمجة وظهور مزدوج في البطاقة العائمة وشريط الإشعارات بأزرار سبّح ونسخ، (4) إذاعة القرآن الكريم من القاهرة 98.2 FM + أكثر من ١٧٠ إذاعة إسلامية مباشرة تعمل على شبكة الجوال مع موفر الباقة ومؤقت النوم، (5) تقويم هجري وميلادي شهري تفاعلي وبوصلة القبلة وتتبع الصلوات اليومية. تطوير عبده هانى (01003454792)." \
+            --latest

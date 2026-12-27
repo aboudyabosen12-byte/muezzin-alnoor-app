@@ -1,0 +1,43 @@
+name: muezzin_alnoor
+description: "تطبيق المؤذن النور — مؤذن تلقائي مستقل بأصوات المشايخ أوفلاين، إذاعة القرآن الكريم المباشرة على شبكة الجوال، إشعارات أذكار عائمة احترافية بنغمات مخصصة، وتقويم هجري وميلادي تفاعلي. تطوير عبده هانى (01003454792)"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_icons: ^1.0.8
+  http: ^1.7.0
+  shared_preferences: ^2.5.6
+  path_provider: ^2.1.7
+  audioplayers: ^6.8.1
+  url_launcher: ^6.3.3
+  intl: ^0.20.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/images/
+
+  fonts:
+    - family: Cairo
+      fonts:
+        - asset: assets/fonts/Cairo-Variable.ttf
+    - family: Amiri
+      fonts:
+        - asset: assets/fonts/Amiri-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Amiri-Bold.ttf
+          weight: 700
