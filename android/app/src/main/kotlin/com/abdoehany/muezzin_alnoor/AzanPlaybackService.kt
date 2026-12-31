@@ -9,8 +9,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -23,16 +25,21 @@ import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import java.io.File
+import kotlin.math.roundToInt
 
 /**
- * خدمة تشغيل الأذان الكامل في الخلفية — تطبيق «المؤذن»
- * - ربط صريح ومباشر بكل ملفات R.raw.* لضمان عمل جميع أصوات المؤذنين العشرة أوفلاين
- * - تدعم إيقافاً فورياً من الشاشة أو الإشعار + غفوة ٥ دقائق + خلفية الكعبة والمساجد
+ * خدمة تشغيل الأذان الكامل في الخلفية — تطبيق «المؤذن» v3.0.0
+ * - ربط صريح ومباشر بكل ملفات R.raw.* الـ ١٩ لضمان عمل جميع أصوات المؤذنين أوفلاين ١٠٠٪
+ * - تعزيز صوت الأذان (STREAM_ALARM + LoudnessEnhancer) مع استعادة مستوى الصوت بعد الانتهاء
+ * - تركيز صوتي حصري لإيقاف الراديو أو أي صوت آخر تلقائياً لحظة الأذان
  */
 class AzanPlaybackService : Service() {
 
     private var mediaPlayer: MediaPlayer? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var focusRequest: AudioFocusRequest? = null
+    private var originalAlarmVolume: Int? = null
     private val handler = Handler(Looper.getMainLooper())
     private var rampStep = 0
     private var isPreview = false
@@ -41,13 +48,15 @@ class AzanPlaybackService : Service() {
         override fun run() {
             val mp = mediaPlayer ?: return
             rampStep++
-            val fraction = (rampStep / 10f).coerceIn(0.15f, 1.0f)
+            val fraction = (rampStep / 10f).coerceIn(0.25f, 1.0f)
             runCatching { mp.setVolume(fraction, fraction) }
             if (rampStep < 10) {
                 handler.postDelayed(this, 1000L)
             }
         }
     }
+
+    private val alarmFocusListener = AudioManager.OnAudioFocusChangeListener { }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -57,6 +66,7 @@ class AzanPlaybackService : Service() {
             return START_NOT_STICKY
         }
 
+        val prefs = getSharedPreferences(AzanAlarmReceiver.PREFS_NAME, Context.MODE_PRIVATE)
         val prayerKey = intent?.getStringExtra(EXTRA_PRAYER_KEY) ?: "dhuhr"
         val prayerName = intent?.getStringExtra(EXTRA_PRAYER_NAME) ?: "الظهر"
         val prayerTime = intent?.getStringExtra(EXTRA_PRAYER_TIME) ?: ""
@@ -64,18 +74,27 @@ class AzanPlaybackService : Service() {
         val muezzinName = intent?.getStringExtra(EXTRA_MUEZZIN_NAME) ?: "الشيخ عبد الباسط عبد الصمد"
         val rawName = intent?.getStringExtra(EXTRA_RAW_NAME) ?: "azan_abdelbaset"
         val customPath = intent?.getStringExtra(EXTRA_CUSTOM_PATH)
-        val mode = intent?.getStringExtra(EXTRA_MODE) ?: "full" // full, short, vibrate, silent
+        val mode = intent?.getStringExtra(EXTRA_MODE) ?: "full"
         val respectSilent = intent?.getBooleanExtra(EXTRA_RESPECT_SILENT, false) ?: false
         val gradualVolume = intent?.getBooleanExtra(EXTRA_GRADUAL_VOLUME, false) ?: false
         val vibrateEnabled = intent?.getBooleanExtra(EXTRA_VIBRATE, true) ?: true
         val showScreen = intent?.getBooleanExtra(EXTRA_SHOW_SCREEN, true) ?: true
-        val prefs = getSharedPreferences(AzanAlarmReceiver.PREFS_NAME, Context.MODE_PRIVATE)
+        val volumePercent = (if (intent?.hasExtra(EXTRA_VOLUME_PERCENT) == true) {
+            intent.getIntExtra(EXTRA_VOLUME_PERCENT, 100)
+        } else {
+            prefs.getInt(AzanAlarmReceiver.KEY_VOLUME_PERCENT, 100)
+        }).coerceIn(50, 100)
+        val loudBoost = if (intent?.hasExtra(EXTRA_LOUD_BOOST) == true) {
+            intent.getBooleanExtra(EXTRA_LOUD_BOOST, true)
+        } else {
+            prefs.getBoolean(AzanAlarmReceiver.KEY_LOUD_BOOST, true)
+        }
         val bgStyle = intent?.getStringExtra(EXTRA_BG_STYLE)
             ?: prefs.getString(AzanAlarmReceiver.KEY_BG_STYLE, "auto")
             ?: "auto"
         isPreview = intent?.getBooleanExtra(EXTRA_IS_PREVIEW, false) ?: false
 
-        // إبلاغ التطبيق بإيقاف الراديو فوراً عند بدء الأذان
+        // إبلاغ خدمة الراديو والتطبيق بإيقاف الراديو فوراً عند بدء الأذان
         sendBroadcast(Intent(ACTION_AZAN_STATE).apply {
             setPackage(packageName)
             putExtra(EXTRA_PLAYING, true)
@@ -122,15 +141,91 @@ class AzanPlaybackService : Service() {
         }
 
         acquireWakeLock()
+        boostAlarmStream(audioManager, volumePercent)
+        requestAlarmAudioFocus(audioManager)
         playAudio(
             rawName = if (mode == "short") "azan_pre_alert" else rawName,
             customPath = if (mode == "short") null else customPath,
-            gradual = gradualVolume && mode == "full" && !isPreview
+            gradual = gradualVolume && mode == "full" && !isPreview,
+            loudBoost = loudBoost
         )
         return START_NOT_STICKY
     }
 
-    private fun playAudio(rawName: String, customPath: String?, gradual: Boolean) {
+    private fun boostAlarmStream(audioManager: AudioManager, volumePercent: Int) {
+        runCatching {
+            val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+            if (maxVol <= 0) return
+            if (originalAlarmVolume == null) {
+                originalAlarmVolume = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
+            }
+            val target = (maxVol * volumePercent / 100f).roundToInt().coerceIn(1, maxVol)
+            audioManager.setStreamVolume(AudioManager.STREAM_ALARM, target, 0)
+        }
+    }
+
+    private fun restoreAlarmStream() {
+        val saved = originalAlarmVolume ?: return
+        originalAlarmVolume = null
+        runCatching {
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            audioManager.setStreamVolume(AudioManager.STREAM_ALARM, saved, 0)
+        }
+    }
+
+    private fun requestAlarmAudioFocus(audioManager: AudioManager) {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
+                    .setOnAudioFocusChangeListener(alarmFocusListener, handler)
+                    .build()
+                focusRequest = req
+                audioManager.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.requestAudioFocus(
+                    alarmFocusListener,
+                    AudioManager.STREAM_ALARM,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE
+                )
+            }
+        }
+    }
+
+    private fun abandonAlarmAudioFocus() {
+        runCatching {
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+                focusRequest = null
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.abandonAudioFocus(alarmFocusListener)
+            }
+        }
+    }
+
+    private fun attachLoudnessBoost(player: MediaPlayer, enabled: Boolean) {
+        runCatching {
+            loudnessEnhancer?.release()
+            loudnessEnhancer = null
+        }
+        if (!enabled) return
+        runCatching {
+            loudnessEnhancer = LoudnessEnhancer(player.audioSessionId).apply {
+                setTargetGain(700) // +7 dB تعزيز نقي وواضح لصوت الأذان
+                setEnabled(true)
+            }
+        }
+    }
+
+    private fun playAudio(rawName: String, customPath: String?, gradual: Boolean, loudBoost: Boolean) {
         releasePlayer()
         handler.removeCallbacks(volumeRampRunnable)
 
@@ -165,9 +260,10 @@ class AzanPlaybackService : Service() {
                 true
             }
             player.prepare()
+            attachLoudnessBoost(player, loudBoost)
             if (gradual) {
                 rampStep = 1
-                player.setVolume(0.18f, 0.18f)
+                player.setVolume(0.25f, 0.25f)
                 handler.postDelayed(volumeRampRunnable, 1000L)
             } else {
                 player.setVolume(1.0f, 1.0f)
@@ -185,6 +281,8 @@ class AzanPlaybackService : Service() {
                 player.setDataSource(this, uri)
                 player.setOnCompletionListener { stopAzanAndFinish() }
                 player.prepare()
+                attachLoudnessBoost(player, loudBoost)
+                player.setVolume(1.0f, 1.0f)
                 player.start()
             }.onFailure {
                 runCatching {
@@ -194,6 +292,7 @@ class AzanPlaybackService : Service() {
                     player.setDataSource(this, fallbackUri)
                     player.setOnCompletionListener { stopAzanAndFinish() }
                     player.prepare()
+                    attachLoudnessBoost(player, loudBoost)
                     player.start()
                 }.onFailure {
                     stopAzanAndFinish()
@@ -203,8 +302,8 @@ class AzanPlaybackService : Service() {
     }
 
     /**
-     * ربط مباشر وصريح لكل ملفات الأذان والتنبيهات داخل res/raw
-     * يمنع R8 / shrinkResources من حذف أي صوت مؤذن نهائياً
+     * ربط مباشر وصريح بكل ملفات الأذان الـ ١٩ ونغمات ما قبل الأذان داخل res/raw
+     * يمنع R8 / shrinkResources من حذف أي ملف صوتي نهائياً
      */
     private fun resolveRawResId(name: String): Int {
         return when (name.replace(".mp3", "").replace(".wav", "").trim().lowercase()) {
@@ -215,18 +314,24 @@ class AzanPlaybackService : Service() {
             "azan_afasy", "afasy" -> R.raw.azan_afasy
             "azan_qatami", "qatami" -> R.raw.azan_qatami
             "azan_aqsa", "aqsa" -> R.raw.azan_aqsa
+            "azan_mustafa_ismail", "mustafa_ismail" -> R.raw.azan_mustafa_ismail
+            "azan_nuinaa", "nuinaa" -> R.raw.azan_nuinaa
+            "azan_hadrawi", "hadrawi" -> R.raw.azan_hadrawi
+            "azan_naqshbandi", "naqshbandi" -> R.raw.azan_naqshbandi
+            "azan_naif_feda", "naif_feda" -> R.raw.azan_naif_feda
+            "azan_raml", "raml" -> R.raw.azan_raml
+            "azan_albani", "albani" -> R.raw.azan_albani
             "azan_fajr_makkah", "fajr_makkah" -> R.raw.azan_fajr_makkah
             "azan_fajr_cairo", "fajr_cairo" -> R.raw.azan_fajr_cairo
             "azan_fajr_madinah", "fajr_madinah" -> R.raw.azan_fajr_madinah
+            "azan_fajr_kuwait", "fajr_kuwait" -> R.raw.azan_fajr_kuwait
+            "azan_fajr_algeria", "fajr_algeria" -> R.raw.azan_fajr_algeria
             "azan_pre_alert", "pre_alert" -> R.raw.azan_pre_alert
-            else -> {
-                val id = resources.getIdentifier(
-                    name.replace(".mp3", "").replace(".wav", "").lowercase(),
-                    "raw",
-                    packageName
-                )
-                if (id != 0) id else R.raw.azan_abdelbaset
-            }
+            "pre_azan_tone_takbeer", "takbeer" -> R.raw.pre_azan_tone_takbeer
+            "pre_azan_tone_chime", "chime" -> R.raw.pre_azan_tone_chime
+            "pre_azan_tone_dawn", "dawn" -> R.raw.pre_azan_tone_dawn
+            "pre_azan_tone_soft", "soft" -> R.raw.pre_azan_tone_soft
+            else -> R.raw.azan_abdelbaset
         }
     }
 
@@ -320,13 +425,20 @@ class AzanPlaybackService : Service() {
     private fun acquireWakeLock() {
         runCatching {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "muezzin:azan_playback").apply {
-                acquire(4 * 60_000L)
+            if (wakeLock?.isHeld != true) {
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "muezzin:azan_playback").apply {
+                    setReferenceCounted(false)
+                    acquire(4 * 60_000L)
+                }
             }
         }
     }
 
     private fun releasePlayer() {
+        runCatching {
+            loudnessEnhancer?.release()
+        }
+        loudnessEnhancer = null
         runCatching {
             mediaPlayer?.stop()
         }
@@ -339,6 +451,8 @@ class AzanPlaybackService : Service() {
     private fun stopAzanAndFinish() {
         handler.removeCallbacksAndMessages(null)
         releasePlayer()
+        abandonAlarmAudioFocus()
+        restoreAlarmStream()
         runCatching {
             if (wakeLock?.isHeld == true) wakeLock?.release()
         }
@@ -359,9 +473,12 @@ class AzanPlaybackService : Service() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         releasePlayer()
+        abandonAlarmAudioFocus()
+        restoreAlarmStream()
         runCatching {
             if (wakeLock?.isHeld == true) wakeLock?.release()
         }
+        wakeLock = null
         super.onDestroy()
     }
 
@@ -385,6 +502,8 @@ class AzanPlaybackService : Service() {
         const val EXTRA_SHOW_SCREEN = "extra_show_screen"
         const val EXTRA_IS_PREVIEW = "extra_is_preview"
         const val EXTRA_BG_STYLE = "extra_bg_style"
+        const val EXTRA_VOLUME_PERCENT = "extra_volume_percent"
+        const val EXTRA_LOUD_BOOST = "extra_loud_boost"
 
         fun start(context: Context, intentExtras: Intent.() -> Unit) {
             val intent = Intent(context, AzanPlaybackService::class.java).apply(intentExtras)

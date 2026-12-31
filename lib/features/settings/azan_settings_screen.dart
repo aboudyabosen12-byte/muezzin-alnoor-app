@@ -4,9 +4,14 @@ import '../../core/constants/app_constants.dart';
 import '../../core/services/azan_bridge.dart';
 import '../../core/services/azan_catalog.dart';
 import '../../core/services/muezzin_controller.dart';
+import '../../core/services/overlay_bridge.dart';
 import '../../core/widgets/islamic_card.dart';
 
-/// شاشة إعدادات المؤذن الكاملة + معرض صور الكعبة والمساجد + مكتبة تحميل الأصوات
+/// شاشة إعدادات المؤذن الكاملة v3.0.0:
+/// - جميع أصوات المؤذنين الـ ١٩ أوفلاين بالكامل (١٤ عادي + ٥ فجر)
+/// - تحكم في علو صوت الأذان والتعزيز الصوتي (Loudness Boost)
+/// - نغمات مخصصة لتذكير ما قبل الأذان (قبل ١٠ دقائق افتراضياً) مع معاينة فورية
+/// - بطاقة ضمان عمل الأذان الدائم بدون الحاجة لفتح التطبيق
 class AzanSettingsScreen extends StatefulWidget {
   final MuezzinController ctrl;
 
@@ -16,10 +21,11 @@ class AzanSettingsScreen extends StatefulWidget {
   State<AzanSettingsScreen> createState() => _AzanSettingsScreenState();
 }
 
-class _AzanSettingsScreenState extends State<AzanSettingsScreen> {
-  Set<String> _downloadedIds = {};
-  final Set<String> _downloadingIds = {};
+class _AzanSettingsScreenState extends State<AzanSettingsScreen>
+    with WidgetsBindingObserver {
   String? _previewingId;
+  bool _exactAllowed = true;
+  bool _batteryIgnored = true;
   StreamSubscription<bool>? _stateSub;
 
   MuezzinController get c => widget.ctrl;
@@ -27,7 +33,8 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> {
   @override
   void initState() {
     super.initState();
-    _loadDownloaded();
+    WidgetsBinding.instance.addObserver(this);
+    _checkAlwaysOnStatus();
     _stateSub = AzanBridge.instance.azanPlayingStream.listen((playing) {
       if (!playing && mounted && _previewingId != null) {
         setState(() => _previewingId = null);
@@ -37,13 +44,27 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _stateSub?.cancel();
     super.dispose();
   }
 
-  Future<void> _loadDownloaded() async {
-    final ids = await AzanCatalog.getDownloadedVoiceIds();
-    if (mounted) setState(() => _downloadedIds = ids);
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkAlwaysOnStatus();
+    }
+  }
+
+  Future<void> _checkAlwaysOnStatus() async {
+    final exact = await OverlayBridge.canScheduleExactAlarms();
+    final battery = await OverlayBridge.isIgnoringBatteryOptimizations();
+    if (mounted) {
+      setState(() {
+        _exactAllowed = exact;
+        _batteryIgnored = battery;
+      });
+    }
   }
 
   Future<void> _preview(MuezzinVoice v, {bool openScreen = false}) async {
@@ -52,60 +73,17 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> {
       if (mounted) setState(() => _previewingId = null);
       return;
     }
-    String? customPath;
-    if (!v.isBundled) {
-      customPath = await AzanCatalog.localFilePathFor(v.id);
-      if (customPath == null) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('حمّل صوت المؤذن أولاً')),
-          );
-        }
-        return;
-      }
-    }
     if (mounted) setState(() => _previewingId = v.id);
     await AzanBridge.instance.previewAzan(
       rawName: v.rawName,
-      customPath: customPath,
       muezzinName: v.name,
       prayerName: v.isFajr ? 'الفجر' : 'الظهر',
       prayerKey: v.isFajr ? 'fajr' : 'dhuhr',
       openScreen: openScreen,
       bgStyle: c.azanBgStyle,
+      volumePercent: c.azanVolumePercent,
+      loudBoost: c.azanLoudBoost,
     );
-  }
-
-  Future<void> _download(MuezzinVoice v) async {
-    setState(() => _downloadingIds.add(v.id));
-    try {
-      await AzanCatalog.downloadVoice(v);
-      await _loadDownloaded();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تم تحميل ${v.name} بنجاح ✓')),
-        );
-      }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر التحميل. تأكد من الإنترنت.')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _downloadingIds.remove(v.id));
-    }
-  }
-
-  Future<void> _delete(MuezzinVoice v) async {
-    await AzanCatalog.deleteDownloadedVoice(v.id);
-    if (c.defaultMuezzinId == v.id) {
-      await c.updateAzanSettings(muezzinId: AzanCatalog.bundledVoices.first.id);
-    }
-    if (c.fajrMuezzinId == v.id) {
-      await c.updateAzanSettings(fajrVoiceId: AzanCatalog.fajrVoices.first.id);
-    }
-    await _loadDownloaded();
   }
 
   @override
@@ -125,6 +103,7 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> {
         actions: [
           if (_previewingId != null)
             IconButton(
+              tooltip: 'إيقاف المعاينة',
               icon: const Icon(Icons.stop_circle_rounded),
               onPressed: () {
                 AzanBridge.instance.stopAzan();
@@ -155,7 +134,7 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text(
-                                'الأذان التلقائي لكل صلاة',
+                                'الأذان التلقائي الدائم',
                                 style: TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w800,
@@ -163,12 +142,12 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> {
                                 ),
                               ),
                               Text(
-                                active.name,
+                                '${active.name} • ١٩ صوت أوفلاين',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: cs.secondary,
-                                  fontSize: 12.5,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -212,6 +191,203 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> {
                         ],
                       ],
                     ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // ضمان استمرار الأذان للأبد حتى بدون فتح التطبيق
+              _Sec('ضمان استمرار الأذان تلقائياً على طول'),
+              Card(
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: Icon(
+                        Icons.verified_user_rounded,
+                        color: (_exactAllowed && _batteryIgnored)
+                            ? const Color(0xFF0E6E54)
+                            : cs.secondary,
+                      ),
+                      title: const Text(
+                        'جدولة ذاتية مستمرة ٧ أيام للأمام',
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                      ),
+                      subtitle: const Text(
+                        'يعيد المؤذن حساب وجدولة الصلوات تلقائياً مع كل أذان وفي منتصف الليل وبعد إعادة تشغيل الهاتف.',
+                        style: TextStyle(fontSize: 11.5),
+                      ),
+                    ),
+                    if (!_exactAllowed) ...[
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: Icon(Icons.alarm_on_rounded, color: cs.error),
+                        title: const Text(
+                          'فعّل إذن المنبهات الدقيقة',
+                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                        ),
+                        subtitle: const Text('ضروري ليؤذن التطبيق في الثانية المحددة'),
+                        trailing: FilledButton.tonal(
+                          onPressed: () => OverlayBridge.requestExactAlarmPermission(),
+                          child: const Text('تفعيل'),
+                        ),
+                      ),
+                    ],
+                    if (!_batteryIgnored) ...[
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: Icon(Icons.battery_saver_rounded, color: cs.secondary),
+                        title: const Text(
+                          'استثناء التطبيق من توفير البطارية',
+                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                        ),
+                        subtitle: const Text('حتى لا يوقف النظام الأذان أو الراديو في الخلفية'),
+                        trailing: FilledButton.tonal(
+                          onPressed: () => OverlayBridge.requestIgnoreBatteryOptimizations(),
+                          child: const Text('السماح'),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // صوت الأذان العالي والتعزيز الصوتي
+              _Sec('صوت الأذان العالي والتعزيز الصوتي'),
+              Card(
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'قوة صوت الأذان (قناة المنبه)',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: cs.primary.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '${AppConstants.toArabicDigits(c.azanVolumePercent)}%',
+                              style: TextStyle(
+                                color: cs.primary,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Slider(
+                      value: c.azanVolumePercent.toDouble(),
+                      min: 50,
+                      max: 100,
+                      divisions: 10,
+                      label: '${AppConstants.toArabicDigits(c.azanVolumePercent)}%',
+                      onChanged: (v) =>
+                          c.updateAzanSettings(volumePercent: v.round()),
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: Text(
+                        'يرفع التطبيق صوت المنبه مؤقتاً أثناء الأذان ثم يعيده لمستواه السابق بعد الانتهاء.',
+                        style: TextStyle(fontSize: 11),
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    SwitchListTile(
+                      title: const Text(
+                        'تعزيز علو ونقاء الصوت (Loudness Boost)',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      subtitle: const Text(
+                        'يزيد وضوح وارتفاع صوت جميع المؤذنين بمقدار +7 dB تلقائياً',
+                        style: TextStyle(fontSize: 11.5),
+                      ),
+                      value: c.azanLoudBoost,
+                      onChanged: (v) => c.updateAzanSettings(loudBoost: v),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // تذكير ونغمة ما قبل الأذان (١٠ دقائق افتراضياً)
+              _Sec('تذكير ونغمة ما قبل الأذان (قبل ١٠ دقائق)'),
+              Card(
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      title: const Text('تفعيل التنبيه قبل كل أذان',
+                          style: TextStyle(fontWeight: FontWeight.w800)),
+                      subtitle: Text(c.preAzanEnabled
+                          ? 'قبل الصلاة بـ ${AppConstants.toArabicDigits(c.preAzanMinutes)} دقائق • ${AzanCatalog.preAzanToneById(c.preAzanToneId).name}'
+                          : 'متوقف'),
+                      value: c.preAzanEnabled,
+                      onChanged: (v) => c.updateAzanSettings(preEnabled: v),
+                    ),
+                    if (c.preAzanEnabled) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                        child: Wrap(
+                          spacing: 8,
+                          children: [5, 10, 15, 20, 30].map((m) {
+                            return ChoiceChip(
+                              label: Text('${AppConstants.toArabicDigits(m)} د'),
+                              selected: c.preAzanMinutes == m,
+                              onSelected: (_) =>
+                                  c.updateAzanSettings(preMinutes: m),
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ...AzanCatalog.preAzanTones.map((tone) {
+                        final sel = c.preAzanToneId == tone.id;
+                        return Column(
+                          children: [
+                            ListTile(
+                              onTap: () =>
+                                  c.updateAzanSettings(preToneId: tone.id),
+                              leading: Icon(
+                                sel
+                                    ? Icons.check_circle_rounded
+                                    : Icons.music_note_rounded,
+                                color: sel ? cs.primary : cs.onSurfaceVariant,
+                              ),
+                              title: Text(
+                                tone.name,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w800, fontSize: 13),
+                              ),
+                              subtitle: Text(tone.subtitle,
+                                  style: const TextStyle(fontSize: 11)),
+                              trailing: tone.id == 'none'
+                                  ? null
+                                  : IconButton(
+                                      tooltip: 'استماع للنغمة',
+                                      icon: Icon(
+                                        Icons.play_circle_fill_rounded,
+                                        color: cs.secondary,
+                                        size: 28,
+                                      ),
+                                      onPressed: () => AzanBridge.instance
+                                          .previewPreAzanTone(tone.id),
+                                    ),
+                            ),
+                            if (tone.id != AzanCatalog.preAzanTones.last.id)
+                              const Divider(height: 1),
+                          ],
+                        );
+                      }),
+                    ],
                   ],
                 ),
               ),
@@ -338,31 +514,6 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> {
                 child: Column(
                   children: [
                     SwitchListTile(
-                      title: const Text('تذكير قبل موعد الأذان',
-                          style: TextStyle(fontWeight: FontWeight.w800)),
-                      subtitle: Text(c.preAzanEnabled
-                          ? 'قبل الصلاة بـ ${AppConstants.toArabicDigits(c.preAzanMinutes)} دقائق'
-                          : 'متوقف'),
-                      value: c.preAzanEnabled,
-                      onChanged: (v) => c.updateAzanSettings(preEnabled: v),
-                    ),
-                    if (c.preAzanEnabled)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                        child: Wrap(
-                          spacing: 8,
-                          children: [5, 10, 15, 20, 30].map((m) {
-                            return ChoiceChip(
-                              label: Text('${AppConstants.toArabicDigits(m)} د'),
-                              selected: c.preAzanMinutes == m,
-                              onSelected: (_) =>
-                                  c.updateAzanSettings(preMinutes: m),
-                            );
-                          }).toList(),
-                        ),
-                      ),
-                    const Divider(height: 1),
-                    SwitchListTile(
                       title: const Text('تدرّج صوت الفجر تدريجياً',
                           style: TextStyle(fontWeight: FontWeight.w800)),
                       value: c.fajrGradualVolume,
@@ -468,7 +619,7 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> {
               ),
               const SizedBox(height: 16),
 
-              _Sec('أصوات المؤذنين المدمجة أوفلاين (٧ أصوات)'),
+              _Sec('أصوات المؤذنين أوفلاين بالكامل (${AppConstants.toArabicDigits(AzanCatalog.bundledVoices.length)} صوتاً)'),
               ...AzanCatalog.bundledVoices.map((v) {
                 final sel = c.defaultMuezzinId == v.id;
                 final playing = _previewingId == v.id;
@@ -489,7 +640,7 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> {
                       leading: Icon(
                         sel
                             ? Icons.check_circle_rounded
-                            : Icons.record_voice_over_rounded,
+                            : Icons.offline_pin_rounded,
                         color: sel ? cs.primary : cs.onSurfaceVariant,
                       ),
                       title: Text(v.name,
@@ -498,6 +649,7 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> {
                       subtitle: Text(v.origin,
                           style: const TextStyle(fontSize: 11.5)),
                       trailing: IconButton(
+                        tooltip: playing ? 'إيقاف المعاينة' : 'استماع للأذان',
                         icon: Icon(
                           playing
                               ? Icons.stop_circle_rounded
@@ -513,7 +665,7 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> {
               }),
               const SizedBox(height: 16),
 
-              _Sec('أصوات أذان الفجر المدمجة («الصلاة خير من النوم»)'),
+              _Sec('أصوات أذان الفجر أوفلاين (${AppConstants.toArabicDigits(AzanCatalog.fajrVoices.length)} أصوات)'),
               ...AzanCatalog.fajrVoices.map((v) {
                 final sel = c.fajrMuezzinId == v.id;
                 final playing = _previewingId == v.id;
@@ -543,84 +695,16 @@ class _AzanSettingsScreenState extends State<AzanSettingsScreen> {
                       subtitle: Text(v.origin,
                           style: const TextStyle(fontSize: 11.5)),
                       trailing: IconButton(
+                        tooltip: playing ? 'إيقاف المعاينة' : 'استماع لأذان الفجر',
                         icon: Icon(
                           playing
                               ? Icons.stop_circle_rounded
                               : Icons.play_circle_fill_rounded,
-                          color: cs.primary,
+                          color: playing ? Colors.redAccent : cs.primary,
                           size: 28,
                         ),
                         onPressed: () => _preview(v),
                       ),
-                    ),
-                  ),
-                );
-              }),
-              const SizedBox(height: 16),
-
-              _Sec('تحميل أصوات مؤذنين إضافيين'),
-              ...AzanCatalog.downloadableVoices.map((v) {
-                final isDl = _downloadedIds.contains(v.id);
-                final isBusy = _downloadingIds.contains(v.id);
-                final isSel = v.isFajr
-                    ? c.fajrMuezzinId == v.id
-                    : c.defaultMuezzinId == v.id;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Card(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                      side: isSel
-                          ? BorderSide(color: cs.primary, width: 1.5)
-                          : BorderSide.none,
-                    ),
-                    child: ListTile(
-                      onTap: isDl
-                          ? () => c.updateAzanSettings(
-                                muezzinId: v.isFajr ? null : v.id,
-                                fajrVoiceId: v.isFajr ? v.id : null,
-                              )
-                          : null,
-                      leading: Icon(
-                        isDl
-                            ? Icons.download_done_rounded
-                            : Icons.cloud_download_rounded,
-                        color: isDl ? cs.primary : cs.onSurfaceVariant,
-                      ),
-                      title: Text(v.name,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w800, fontSize: 13.5)),
-                      subtitle: Text(
-                        '${v.origin} • ${(v.sizeKb / 1024).toStringAsFixed(1)} ميجا',
-                        style: const TextStyle(fontSize: 11),
-                      ),
-                      trailing: isBusy
-                          ? const SizedBox(
-                              width: 24,
-                              height: 24,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : isDl
-                              ? Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    IconButton(
-                                      icon: Icon(Icons.play_circle_rounded,
-                                          color: cs.primary),
-                                      onPressed: () => _preview(v),
-                                    ),
-                                    IconButton(
-                                      icon: const Icon(
-                                          Icons.delete_outline_rounded,
-                                          size: 20),
-                                      onPressed: () => _delete(v),
-                                    ),
-                                  ],
-                                )
-                              : FilledButton.tonal(
-                                  onPressed: () => _download(v),
-                                  child: const Text('تحميل'),
-                                ),
                     ),
                   ),
                 );

@@ -9,7 +9,7 @@ import 'azan_catalog.dart';
 import 'overlay_bridge.dart';
 import 'prayer_times_service.dart';
 
-/// وحدة التحكم المركزية لتطبيق «المؤذن» المستقل (الإصدار 2.0.0)
+/// وحدة التحكم المركزية لتطبيق «المؤذن» المستقل (الإصدار 3.0.0)
 class MuezzinController extends ChangeNotifier {
   SharedPreferences? _prefs;
 
@@ -37,13 +37,16 @@ class MuezzinController extends ChangeNotifier {
     'isha': 0,
   };
 
-  // إعدادات المؤذن الكامل
+  // إعدادات المؤذن الكامل (v3.0.0 — ١٩ صوت أوفلاين + صوت عالٍ + نغمة ما قبل الأذان)
   bool azanEnabled = true;
   String defaultMuezzinId = 'abdelbaset';
   String fajrMuezzinId = 'fajr_makkah';
   String azanBgStyle = 'auto'; // auto, makkah, madinah, aqsa, fajr
   bool preAzanEnabled = true;
   int preAzanMinutes = 10;
+  String preAzanToneId = 'pre_azan_tone_takbeer';
+  int azanVolumePercent = 100;
+  bool azanLoudBoost = true;
   bool respectSilentMode = false;
   bool fajrGradualVolume = true;
   bool azanVibrate = true;
@@ -87,12 +90,21 @@ class MuezzinController extends ChangeNotifier {
   int overlayDurationSec = 14;
   String overlayFontSize = 'medium';
 
-  // عدّاد أذكار اليوم + المسبحة الإلكترونية الذكية
+  // عدّاد أذكار اليوم + المسبحة الإلكترونية الذكية المتطورة
   Map<String, int> dailyDhikrCounts = {};
   int sessionTasbihTotal = 0;
   int smartTasbihIndex = 0;
   int smartTasbihCount = 0;
   int smartTasbihTarget = 33;
+  int smartTasbihRounds = 0;
+  bool autoAdvanceTasbih = true;
+  bool tasbihVibrate = true;
+  List<(String, String, int)> customTasbihList = [];
+
+  List<(String, String, int)> get allTasbihPresets => [
+        ...DhikrPool.tasbihPresets,
+        ...customTasbihList,
+      ];
 
   CalculationMethodOption get activeMethod =>
       CalculationMethodOption.byId(calculationMethodId);
@@ -183,10 +195,18 @@ class MuezzinController extends ChangeNotifier {
     }
 
     azanEnabled = p.getBool('azan_enabled') ?? true;
-    defaultMuezzinId = p.getString('azan_default_muezzin') ?? 'abdelbaset';
-    fajrMuezzinId = p.getString('azan_fajr_muezzin') ?? 'fajr_makkah';
+    // ترقية سلسة لمعرفات dl_* القديمة إلى النسخة المدمجة أوفلاين
+    defaultMuezzinId =
+        AzanCatalog.byId(p.getString('azan_default_muezzin') ?? 'abdelbaset').id;
+    fajrMuezzinId =
+        AzanCatalog.byId(p.getString('azan_fajr_muezzin') ?? 'fajr_makkah').id;
+    azanBgStyle = p.getString('azan_bg_style') ?? 'auto';
     preAzanEnabled = p.getBool('azan_pre_enabled') ?? true;
     preAzanMinutes = (p.getInt('azan_pre_minutes') ?? 10).clamp(5, 30);
+    preAzanToneId =
+        p.getString('azan_pre_tone_id') ?? 'pre_azan_tone_takbeer';
+    azanVolumePercent = (p.getInt('azan_volume_percent') ?? 100).clamp(50, 100);
+    azanLoudBoost = p.getBool('azan_loud_boost') ?? true;
     respectSilentMode = p.getBool('azan_respect_silent') ?? false;
     fajrGradualVolume = p.getBool('azan_fajr_gradual') ?? true;
     azanVibrate = p.getBool('azan_vibrate') ?? true;
@@ -219,7 +239,16 @@ class MuezzinController extends ChangeNotifier {
     alertsEnabled = p.getBool('alerts_enabled') ?? true;
     alertIntervalMinutes = (p.getInt('alerts_interval') ?? 15).clamp(1, 240);
     alertGroups = p.getStringList('alerts_groups') ??
-        ['تسبيح', 'استغفار', 'صلاة على النبي', 'أدعية'];
+        [
+          'تسبيح',
+          'استغفار',
+          'صلاة على النبي',
+          'أدعية',
+          'أذكار الصباح',
+          'أذكار المساء',
+          'أذكار بعد الصلاة',
+          'أذكار النوم والحفظ',
+        ];
     quietHoursEnabled = p.getBool('quiet_enabled') ?? true;
     quietStartHour = p.getInt('quiet_start') ?? 23;
     quietEndHour = p.getInt('quiet_end') ?? 5;
@@ -233,7 +262,34 @@ class MuezzinController extends ChangeNotifier {
     overlayDurationSec = (p.getInt('overlay_duration_sec') ?? 14).clamp(6, 40);
     overlayFontSize = p.getString('overlay_font_size') ?? 'medium';
 
+    // تحميل حالة المسبحة الذكية والأذكار الخاصة
+    final rawCustom = p.getString('custom_tasbih_list');
+    if (rawCustom != null && rawCustom.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawCustom) as List<dynamic>;
+        customTasbihList = decoded
+            .whereType<Map<String, dynamic>>()
+            .map((e) => (
+                  e['text']?.toString() ?? '',
+                  e['note']?.toString() ?? 'ذكر خاص مضاف',
+                  ((e['target'] as num?)?.toInt() ?? 33).clamp(1, 10000),
+                ))
+            .where((e) => e.$1.isNotEmpty)
+            .toList();
+      } catch (_) {}
+    }
+
     sessionTasbihTotal = p.getInt('session_tasbih_total') ?? 0;
+    smartTasbihRounds = p.getInt('smart_tasbih_rounds') ?? 0;
+    autoAdvanceTasbih = p.getBool('smart_tasbih_auto_advance') ?? true;
+    tasbihVibrate = p.getBool('smart_tasbih_vibrate') ?? true;
+    final totalPresets = allTasbihPresets.length;
+    smartTasbihIndex =
+        (p.getInt('smart_tasbih_index') ?? 0).clamp(0, totalPresets - 1);
+    smartTasbihCount = (p.getInt('smart_tasbih_count') ?? 0).clamp(0, 100000);
+    smartTasbihTarget =
+        (p.getInt('smart_tasbih_target') ?? allTasbihPresets[smartTasbihIndex].$3)
+            .clamp(1, 10000);
 
     notifyListeners();
     await syncAzanSchedule();
@@ -306,6 +362,9 @@ class MuezzinController extends ChangeNotifier {
     String? bgStyle,
     bool? preEnabled,
     int? preMinutes,
+    String? preToneId,
+    int? volumePercent,
+    bool? loudBoost,
     bool? respectSilent,
     bool? gradualFajr,
     bool? vibrate,
@@ -318,12 +377,12 @@ class MuezzinController extends ChangeNotifier {
       await _prefs?.setBool('azan_enabled', enabled);
     }
     if (muezzinId != null) {
-      defaultMuezzinId = muezzinId;
-      await _prefs?.setString('azan_default_muezzin', muezzinId);
+      defaultMuezzinId = AzanCatalog.byId(muezzinId).id;
+      await _prefs?.setString('azan_default_muezzin', defaultMuezzinId);
     }
     if (fajrVoiceId != null) {
-      fajrMuezzinId = fajrVoiceId;
-      await _prefs?.setString('azan_fajr_muezzin', fajrVoiceId);
+      fajrMuezzinId = AzanCatalog.byId(fajrVoiceId).id;
+      await _prefs?.setString('azan_fajr_muezzin', fajrMuezzinId);
     }
     if (bgStyle != null) {
       azanBgStyle = bgStyle;
@@ -336,6 +395,18 @@ class MuezzinController extends ChangeNotifier {
     if (preMinutes != null) {
       preAzanMinutes = preMinutes.clamp(5, 30);
       await _prefs?.setInt('azan_pre_minutes', preAzanMinutes);
+    }
+    if (preToneId != null) {
+      preAzanToneId = preToneId;
+      await _prefs?.setString('azan_pre_tone_id', preToneId);
+    }
+    if (volumePercent != null) {
+      azanVolumePercent = volumePercent.clamp(50, 100);
+      await _prefs?.setInt('azan_volume_percent', azanVolumePercent);
+    }
+    if (loudBoost != null) {
+      azanLoudBoost = loudBoost;
+      await _prefs?.setBool('azan_loud_boost', loudBoost);
     }
     if (respectSilent != null) {
       respectSilentMode = respectSilent;
@@ -365,17 +436,11 @@ class MuezzinController extends ChangeNotifier {
   Future<void> syncAzanSchedule() async {
     final defVoice = activeMuezzin;
     final fajrVoice = activeFajrMuezzin;
-    final defPath = defVoice.isBundled
-        ? null
-        : await AzanCatalog.localFilePathFor(defVoice.id);
-    final fajrPath = fajrVoice.isBundled
-        ? null
-        : await AzanCatalog.localFilePathFor(fajrVoice.id);
-
+    final method = activeMethod;
     final now = DateTime.now();
     final alarms = <Map<String, dynamic>>[];
 
-    for (var dayOffset = 0; dayOffset < 3; dayOffset++) {
+    for (var dayOffset = 0; dayOffset < 7; dayOffset++) {
       final date = DateTime(now.year, now.month, now.day + dayOffset);
       for (final p in calculatePrayersFor(date)) {
         if (p.key == 'sunrise') continue;
@@ -383,7 +448,6 @@ class MuezzinController extends ChangeNotifier {
         if (mode == 'silent') continue;
         final isFajr = p.key == 'fajr';
         final voice = isFajr ? fajrVoice : defVoice;
-        final customPath = isFajr ? fajrPath : defPath;
         final timeStr = AppConstants.formatPrayerTime(p.time);
 
         if (p.time.isAfter(now)) {
@@ -396,7 +460,7 @@ class MuezzinController extends ChangeNotifier {
             'cityName': cityName,
             'muezzinName': voice.name,
             'rawName': voice.rawName,
-            'customPath': customPath ?? '',
+            'customPath': '',
             'mode': mode,
           });
         }
@@ -411,6 +475,7 @@ class MuezzinController extends ChangeNotifier {
               'prayerTime': timeStr,
               'cityName': cityName,
               'preMinutes': preAzanMinutes,
+              'preToneId': preAzanToneId,
             });
           }
         }
@@ -421,11 +486,25 @@ class MuezzinController extends ChangeNotifier {
       masterEnabled: azanEnabled,
       defaultRaw: defVoice.rawName,
       defaultMuezzinName: defVoice.name,
+      fajrRaw: fajrVoice.rawName,
+      fajrMuezzinName: fajrVoice.name,
       respectSilent: respectSilentMode,
       fajrGradual: fajrGradualVolume,
       vibrate: azanVibrate,
       showScreen: azanShowScreen,
       bgStyle: azanBgStyle,
+      volumePercent: azanVolumePercent,
+      loudBoost: azanLoudBoost,
+      preEnabled: preAzanEnabled,
+      preMinutes: preAzanMinutes,
+      preAzanToneId: preAzanToneId,
+      lat: latitude,
+      lng: longitude,
+      fajrAngle: method.fajrAngle,
+      ishaAngle: method.ishaAngle,
+      cityName: cityName,
+      offsets: prayerOffsets,
+      modes: prayerAzanModes,
       alarms: alarms,
     );
   }
@@ -567,31 +646,121 @@ class MuezzinController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// المسبحة الإلكترونية الذكية
+  /// المسبحة الإلكترونية الذكية المتطورة (مع انتقال تلقائي للذكر التالي عند اكتمال العدد)
   Future<void> setSmartTasbihPreset(int index) async {
-    smartTasbihIndex = index.clamp(0, DhikrPool.tasbihPresets.length - 1);
+    final all = allTasbihPresets;
+    smartTasbihIndex = index.clamp(0, all.length - 1);
     smartTasbihCount = 0;
-    smartTasbihTarget = DhikrPool.tasbihPresets[smartTasbihIndex].$3;
+    smartTasbihTarget = all[smartTasbihIndex].$3;
     await _prefs?.setInt('smart_tasbih_index', smartTasbihIndex);
     await _prefs?.setInt('smart_tasbih_count', 0);
     await _prefs?.setInt('smart_tasbih_target', smartTasbihTarget);
     notifyListeners();
   }
 
+  Future<void> nextTasbihPreset() async {
+    final all = allTasbihPresets;
+    await setSmartTasbihPreset((smartTasbihIndex + 1) % all.length);
+  }
+
+  Future<void> prevTasbihPreset() async {
+    final all = allTasbihPresets;
+    await setSmartTasbihPreset((smartTasbihIndex - 1 + all.length) % all.length);
+  }
+
   Future<void> setSmartTasbihTarget(int target) async {
-    smartTasbihTarget = target;
-    await _prefs?.setInt('smart_tasbih_target', target);
+    smartTasbihTarget = target.clamp(1, 10000);
+    await _prefs?.setInt('smart_tasbih_target', smartTasbihTarget);
     notifyListeners();
   }
 
-  Future<bool> incrementSmartTasbih() async {
+  Future<void> setAutoAdvanceTasbih(bool enabled) async {
+    autoAdvanceTasbih = enabled;
+    await _prefs?.setBool('smart_tasbih_auto_advance', enabled);
+    notifyListeners();
+  }
+
+  Future<void> setTasbihVibrate(bool enabled) async {
+    tasbihVibrate = enabled;
+    await _prefs?.setBool('smart_tasbih_vibrate', enabled);
+    notifyListeners();
+  }
+
+  Future<void> addCustomTasbih(String text, String note, int target) async {
+    final cleanText = text.trim();
+    if (cleanText.isEmpty) return;
+    final cleanNote = note.trim().isEmpty ? 'ذكر خاص مضاف' : note.trim();
+    customTasbihList = [
+      ...customTasbihList,
+      (cleanText, cleanNote, target.clamp(1, 10000)),
+    ];
+    await _saveCustomTasbihList();
+    await setSmartTasbihPreset(allTasbihPresets.length - 1);
+  }
+
+  Future<void> deleteCustomTasbih(int customIndex) async {
+    if (customIndex < 0 || customIndex >= customTasbihList.length) return;
+    customTasbihList = List.from(customTasbihList)..removeAt(customIndex);
+    await _saveCustomTasbihList();
+    if (smartTasbihIndex >= allTasbihPresets.length) {
+      await setSmartTasbihPreset(0);
+    } else {
+      notifyListeners();
+    }
+  }
+
+  Future<void> _saveCustomTasbihList() async {
+    final encoded = jsonEncode(
+      customTasbihList
+          .map((e) => {'text': e.$1, 'note': e.$2, 'target': e.$3})
+          .toList(),
+    );
+    await _prefs?.setString('custom_tasbih_list', encoded);
+  }
+
+  Future<({bool completed, bool advanced, String completedText, String nextText})>
+      incrementSmartTasbih() async {
+    final all = allTasbihPresets;
+    final curItem = all[smartTasbihIndex.clamp(0, all.length - 1)];
     smartTasbihCount++;
     sessionTasbihTotal++;
-    final completed = smartTasbihCount == smartTasbihTarget;
+
+    final completed = smartTasbihCount >= smartTasbihTarget;
+    var advanced = false;
+    var nextText = curItem.$1;
+
+    if (completed) {
+      smartTasbihRounds++;
+      await _prefs?.setInt('smart_tasbih_rounds', smartTasbihRounds);
+      if (autoAdvanceTasbih && all.length > 1) {
+        smartTasbihIndex = (smartTasbihIndex + 1) % all.length;
+        smartTasbihCount = 0;
+        smartTasbihTarget = all[smartTasbihIndex].$3;
+        nextText = all[smartTasbihIndex].$1;
+        advanced = true;
+        await _prefs?.setInt('smart_tasbih_index', smartTasbihIndex);
+        await _prefs?.setInt('smart_tasbih_target', smartTasbihTarget);
+      }
+    }
+
     await _prefs?.setInt('smart_tasbih_count', smartTasbihCount);
     await _prefs?.setInt('session_tasbih_total', sessionTasbihTotal);
     notifyListeners();
-    return completed;
+    return (
+      completed: completed,
+      advanced: advanced,
+      completedText: curItem.$1,
+      nextText: nextText,
+    );
+  }
+
+  Future<void> decrementSmartTasbih() async {
+    if (smartTasbihCount <= 0) return;
+    smartTasbihCount--;
+    if (sessionTasbihTotal > 0) sessionTasbihTotal--;
+    await _prefs?.setInt('smart_tasbih_count', smartTasbihCount);
+    await _prefs?.setInt('session_tasbih_total', sessionTasbihTotal);
+    notifyListeners();
   }
 
   Future<void> resetSmartTasbih() async {

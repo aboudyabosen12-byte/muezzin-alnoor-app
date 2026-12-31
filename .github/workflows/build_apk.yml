@@ -41,7 +41,7 @@ jobs:
       - name: Build Release AAB (Google Play Store)
         run: flutter build appbundle --release
 
-      - name: Verify ALL 10 Azan voices & mosque backgrounds inside APK
+      - name: Verify ALL 19 Azan voices, 9 WAV tones & mosque backgrounds inside APK
         run: |
           ls -lh build/app/outputs/flutter-apk/app-release.apk
           ls -lh build/app/outputs/bundle/release/app-release.aab
@@ -49,26 +49,26 @@ jobs:
           WAV_COUNT=$(unzip -l build/app/outputs/flutter-apk/app-release.apk | grep -c '\.wav$' || true)
           echo "Bundled MP3 files inside APK: $MP3_COUNT"
           echo "Bundled WAV files inside APK: $WAV_COUNT"
-          test "$MP3_COUNT" -ge 10
-          test "$WAV_COUNT" -ge 5
-          cp build/app/outputs/flutter-apk/app-release.apk muezzin-v2.0.0.apk
-          cp build/app/outputs/bundle/release/app-release.aab muezzin-v2.0.0.aab
+          test "$MP3_COUNT" -ge 19
+          test "$WAV_COUNT" -ge 9
+          cp build/app/outputs/flutter-apk/app-release.apk muezzin-v3.0.0.apk
+          cp build/app/outputs/bundle/release/app-release.aab muezzin-v3.0.0.aab
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: muezzin-v2.0.0-apk
-          path: muezzin-v2.0.0.apk
+          name: muezzin-v3.0.0-apk
+          path: muezzin-v3.0.0.apk
           retention-days: 90
 
       - name: Publish Direct Download Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete v2.0.0 --yes 2>/dev/null || true
-          git tag -f v2.0.0
-          git push -f origin v2.0.0
-          gh release create v2.0.0 muezzin-v2.0.0.apk muezzin-v2.0.0.aab \
-            --title "المؤذن v2.0.0 — إصلاح جميع أصوات الأذان + صور الكعبة والمساجد + الأذكار العائمة" \
-            --notes "التحديث الشامل لتطبيق «المؤذن» المستقل (v2.0.0): (1) إعادة تسمية التطبيق بالكامل إلى «المؤذن» فقط، (2) إصلاح جذري لسبب عدم عمل سوى صوت عبد الباسط — جميع أصوات المؤذنين العشرة مدمجة ومضمونة داخل ملف APK مع فحص آلي أثناء البناء (MP3_COUNT >= 10)، (3) شاشة أذان ملكية جديدة بالكامل بخلفيات حقيقية للكعبة المشرفة والمسجد النبوي والمسجد الأقصى ومسجد القاهرة مع زر «إيقاف الأذان» كبير وواضح وغفوة ٥ دقائق، (4) إصلاح خدمة الأذكار العائمة على أندرويد 12–16 لتظهر فوق جميع التطبيقات مع تنبيه تفعيل بضغطة واحدة ومضاعفة مكتبة الأذكار إلى أكثر من ٦٤ ذكراً ودعاءً في ٨ فئات، (5) إضافة ٨ سمات ألوان فاخرة و٨ أشكال للبطاقة العائمة، (6) تبويب «المسبحة الذكية» الجديد، أوقات الفضيلة (الضحى، منتصف الليل، الثلث الأخير)، ونسخ مواقيت اليوم. تطوير عبده هانى (01003454792)." \
+          gh release delete v3.0.0 --yes 2>/dev/null || true
+          git tag -f v3.0.0
+          git push -f origin v3.0.0
+          gh release create v3.0.0 muezzin-v3.0.0.apk muezzin-v3.0.0.aab \
+            --title "المؤذن v3.0.0 — كل الأصوات أوفلاين (١٩ صوتاً) + صوت عالٍ + راديو بالخلفية + مسبحة متطورة" \
+            --notes "التحديث الكبير لتطبيق «المؤذن» المستقل (v3.0.0): (1) دمج جميع أصوات المؤذنين الـ ١٩ أوفلاين بالكامل داخل ملف APK (١٤ عادياً + ٥ فجر) وموحَّدة بمستوى صوت عالٍ وواضح مع فحص آلي أثناء البناء (MP3_COUNT >= 19, WAV_COUNT >= 9)، (2) نغمات مخصصة جديدة للتذكير قبل كل أذان بـ ١٠ دقائق افتراضياً بقناة مستقلة لكل نغمة ومعاينة فورية، (3) رفع وتعزيز صوت الأذان (STREAM_ALARM + LoudnessEnhancer +7dB) مع تحكم يدوي واستعادة مستوى الصوت تلقائياً، (4) خدمة راديو خلفية أصلية (RadioPlaybackService) تعمل بعد الخروج من التطبيق بإشعار تحكم كامل (السابق / تشغيل-إيقاف / التالي / إغلاق) وإعادة اتصال تلقائية وإيقاف فوري لحظة الأذان، (5) محرك أذان دائم يعمل تلقائياً للأبد بجدولة ذاتية لـ ٧ أيام عبر الحساب الفلكي داخل Kotlin، (6) تطوير المسبحة الذكية: تبديل تلقائي للذكر بعد اكتمال العدد + عدّاد الجولات + إضافة/حذف أذكار خاصة + زر تراجع (-١) + تنقل يمين/يسار. تطوير عبده هانى (01003454792)." \
             --latest

@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// جسر الاتصال مع محرك الأذان التلقائي في Android (AlarmManager.setAlarmClock + AzanPlaybackService)
+/// جسر الاتصال مع محرك الأذان التلقائي الدائم في Android (v3.0.0)
 class AzanBridge {
   AzanBridge._() {
     if (_supported) {
@@ -34,11 +34,25 @@ class AzanBridge {
     required bool masterEnabled,
     required String defaultRaw,
     required String defaultMuezzinName,
+    required String fajrRaw,
+    required String fajrMuezzinName,
     required bool respectSilent,
     required bool fajrGradual,
     required bool vibrate,
     required bool showScreen,
     String bgStyle = 'auto',
+    int volumePercent = 100,
+    bool loudBoost = true,
+    bool preEnabled = true,
+    int preMinutes = 10,
+    String preAzanToneId = 'pre_azan_tone_takbeer',
+    double lat = 30.0444,
+    double lng = 31.2357,
+    double fajrAngle = 19.5,
+    double ishaAngle = 17.5,
+    String cityName = 'القاهرة، مصر',
+    Map<String, int> offsets = const {},
+    Map<String, String> modes = const {},
     required List<Map<String, dynamic>> alarms,
   }) async {
     if (!_supported) return;
@@ -47,11 +61,25 @@ class AzanBridge {
         'masterEnabled': masterEnabled,
         'defaultRaw': defaultRaw,
         'defaultMuezzinName': defaultMuezzinName,
+        'fajrRaw': fajrRaw,
+        'fajrMuezzinName': fajrMuezzinName,
         'respectSilent': respectSilent,
         'fajrGradual': fajrGradual,
         'vibrate': vibrate,
         'showScreen': showScreen,
         'bgStyle': bgStyle,
+        'volumePercent': volumePercent,
+        'loudBoost': loudBoost,
+        'preEnabled': preEnabled,
+        'preMinutes': preMinutes,
+        'preAzanToneId': preAzanToneId,
+        'lat': lat,
+        'lng': lng,
+        'fajrAngle': fajrAngle,
+        'ishaAngle': ishaAngle,
+        'cityName': cityName,
+        'offsetsJson': jsonEncode(offsets),
+        'modesJson': jsonEncode(modes),
         'scheduleJson': jsonEncode(alarms),
       });
     } catch (_) {}
@@ -66,6 +94,8 @@ class AzanBridge {
     bool openScreen = false,
     String mode = 'full',
     String bgStyle = 'auto',
+    int volumePercent = 100,
+    bool loudBoost = true,
   }) async {
     if (!_supported) return;
     try {
@@ -78,6 +108,17 @@ class AzanBridge {
         'openScreen': openScreen,
         'mode': mode,
         'bgStyle': bgStyle,
+        'volumePercent': volumePercent,
+        'loudBoost': loudBoost,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> previewPreAzanTone(String toneId) async {
+    if (!_supported) return;
+    try {
+      await _channel.invokeMethod<void>('previewPreAzanTone', {
+        'toneId': toneId,
       });
     } catch (_) {}
   }

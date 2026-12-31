@@ -1,9 +1,8 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
-/// نموذج صوت المؤذن (مدمج أوفلاين أو قابل للتحميل داخل التطبيق)
+/// نموذج صوت المؤذن (جميع الأصوات الـ ١٩ مدمجة بالكامل أوفلاين في v3.0.0)
 class MuezzinVoice {
   final String id;
   final String name;
@@ -22,7 +21,7 @@ class MuezzinVoice {
     this.isFajr = false,
     this.isBundled = true,
     this.downloadUrl,
-    this.sizeKb = 450,
+    this.sizeKb = 550,
   });
 }
 
@@ -33,6 +32,19 @@ class DhikrToneOption {
   final String subtitle;
 
   const DhikrToneOption({
+    required this.id,
+    required this.name,
+    required this.subtitle,
+  });
+}
+
+/// نموذج نغمة ما قبل الأذان (قبل ١٠ دقائق افتراضياً)
+class PreAzanToneOption {
+  final String id;
+  final String name;
+  final String subtitle;
+
+  const PreAzanToneOption({
     required this.id,
     required this.name,
     required this.subtitle,
@@ -61,62 +73,109 @@ class OverlayStyleOption {
 class AzanCatalog {
   AzanCatalog._();
 
-  static const String _ghBase = 'https://raw.githubusercontent.com/Kiwifu/adhan-mp3/main/';
-
-  /// 10 أصوات مؤذنين حقيقية مدمجة بالكامل أوفلاين داخل التطبيق
+  /// ١٤ صوت مؤذن للصلوات العادية مدمجة ١٠٠٪ أوفلاين ومُوحَّدة بمستوى صوت عالٍ
   static const List<MuezzinVoice> bundledVoices = [
     MuezzinVoice(
       id: 'abdelbaset',
       name: 'الشيخ عبد الباسط عبد الصمد',
       origin: 'مصر — القاهرة (مدمج أوفلاين)',
       rawName: 'azan_abdelbaset',
-      sizeKb: 396,
+      sizeKb: 592,
     ),
     MuezzinVoice(
       id: 'minshawi',
       name: 'الشيخ محمد صديق المنشاوي',
       origin: 'مصر — نبرة خاشعة (مدمج أوفلاين)',
       rawName: 'azan_minshawi',
-      sizeKb: 491,
+      sizeKb: 737,
+    ),
+    MuezzinVoice(
+      id: 'mustafa_ismail',
+      name: 'الشيخ مصطفى إسماعيل',
+      origin: 'مصر — مقام أصيل (مدمج أوفلاين)',
+      rawName: 'azan_mustafa_ismail',
+      sizeKb: 542,
+    ),
+    MuezzinVoice(
+      id: 'nuinaa',
+      name: 'الشيخ أحمد نعينع',
+      origin: 'مصر — أداء مميز (مدمج أوفلاين)',
+      rawName: 'azan_nuinaa',
+      sizeKb: 600,
+    ),
+    MuezzinVoice(
+      id: 'naqshbandi',
+      name: 'الشيخ سيد النقشبندي',
+      origin: 'مصر — صوت روحاني نادر (مدمج أوفلاين)',
+      rawName: 'azan_naqshbandi',
+      sizeKb: 808,
     ),
     MuezzinVoice(
       id: 'makkah',
       name: 'علي أحمد ملا — الحرم المكي',
       origin: 'مكة المكرمة (مدمج أوفلاين)',
       rawName: 'azan_makkah',
-      sizeKb: 481,
+      sizeKb: 722,
+    ),
+    MuezzinVoice(
+      id: 'hadrawi',
+      name: 'فاروق حضراوي — الحرم المكي',
+      origin: 'مكة المكرمة (مدمج أوفلاين)',
+      rawName: 'azan_hadrawi',
+      sizeKb: 819,
+    ),
+    MuezzinVoice(
+      id: 'naif_feda',
+      name: 'نايف فيدة — الحرم المكي',
+      origin: 'مكة المكرمة (مدمج أوفلاين)',
+      rawName: 'azan_naif_feda',
+      sizeKb: 617,
+    ),
+    MuezzinVoice(
+      id: 'raml',
+      name: 'محمد خليل رمل — الحرم المكي',
+      origin: 'مكة المكرمة (مدمج أوفلاين)',
+      rawName: 'azan_raml',
+      sizeKb: 562,
     ),
     MuezzinVoice(
       id: 'madinah',
       name: 'أذان المسجد النبوي الشريف',
       origin: 'المدينة المنورة (مدمج أوفلاين)',
       rawName: 'azan_madinah',
-      sizeKb: 464,
+      sizeKb: 694,
     ),
     MuezzinVoice(
       id: 'afasy',
       name: 'الشيخ مشاري راشد العفاسي',
       origin: 'الكويت — صوت ندي (مدمج أوفلاين)',
       rawName: 'azan_afasy',
-      sizeKb: 607,
+      sizeKb: 452,
     ),
     MuezzinVoice(
       id: 'qatami',
       name: 'الشيخ ناصر القطامي',
       origin: 'السعودية (مدمج أوفلاين)',
       rawName: 'azan_qatami',
-      sizeKb: 518,
+      sizeKb: 386,
     ),
     MuezzinVoice(
       id: 'aqsa',
       name: 'ناجي قزاز — المسجد الأقصى',
       origin: 'القدس الشريف (مدمج أوفلاين)',
       rawName: 'azan_aqsa',
-      sizeKb: 442,
+      sizeKb: 663,
+    ),
+    MuezzinVoice(
+      id: 'albani',
+      name: 'الشيخ ناصر الدين الألباني',
+      origin: 'الأردن — أداء هادئ (مدمج أوفلاين)',
+      rawName: 'azan_albani',
+      sizeKb: 236,
     ),
   ];
 
-  /// 3 أصوات فجر مدمجة بـ «الصلاة خير من النوم»
+  /// ٥ أصوات فجر مدمجة ١٠٠٪ أوفلاين بـ «الصلاة خير من النوم»
   static const List<MuezzinVoice> fajrVoices = [
     MuezzinVoice(
       id: 'fajr_makkah',
@@ -124,7 +183,7 @@ class AzanCatalog {
       origin: 'مكة المكرمة • الصلاة خير من النوم',
       rawName: 'azan_fajr_makkah',
       isFajr: true,
-      sizeKb: 439,
+      sizeKb: 657,
     ),
     MuezzinVoice(
       id: 'fajr_cairo',
@@ -132,7 +191,7 @@ class AzanCatalog {
       origin: 'مصر • الصلاة خير من النوم',
       rawName: 'azan_fajr_cairo',
       isFajr: true,
-      sizeKb: 483,
+      sizeKb: 723,
     ),
     MuezzinVoice(
       id: 'fajr_madinah',
@@ -140,109 +199,84 @@ class AzanCatalog {
       origin: 'المدينة المنورة • الصلاة خير من النوم',
       rawName: 'azan_fajr_madinah',
       isFajr: true,
-      sizeKb: 548,
+      sizeKb: 820,
+    ),
+    MuezzinVoice(
+      id: 'fajr_kuwait',
+      name: 'أذان الفجر — الكويت',
+      origin: 'الكويت • الصلاة خير من النوم',
+      rawName: 'azan_fajr_kuwait',
+      isFajr: true,
+      sizeKb: 618,
+    ),
+    MuezzinVoice(
+      id: 'fajr_algeria',
+      name: 'أذان الفجر — الجزائر',
+      origin: 'الجزائر • الصلاة خير من النوم',
+      rawName: 'azan_fajr_algeria',
+      isFajr: true,
+      sizeKb: 523,
     ),
   ];
 
-  /// أصوات إضافية قابلة للتحميل داخل التطبيق وحفظها أوفلاين
-  static final List<MuezzinVoice> downloadableVoices = [
-    MuezzinVoice(
-      id: 'dl_mustafa_ismail',
-      name: 'الشيخ مصطفى إسماعيل',
-      origin: 'مصر — مقام أصيل',
-      rawName: 'azan_abdelbaset',
-      isBundled: false,
-      downloadUrl: '$_ghBase${Uri.encodeComponent('Mustafa_Ismail_-_Egypt_(مصطفى_إسماعيل_-_مصر).mp3')}',
-      sizeKb: 722,
-    ),
-    MuezzinVoice(
-      id: 'dl_nuinaa',
-      name: 'الشيخ أحمد نعينع',
-      origin: 'مصر — تلاوة وأذان مميز',
-      rawName: 'azan_abdelbaset',
-      isBundled: false,
-      downloadUrl: '$_ghBase${Uri.encodeComponent('Ahmed_Nuinaa_1_-_Egypt_(أحمد_نعينع_-_مصر).mp3')}',
-      sizeKb: 399,
-    ),
-    MuezzinVoice(
-      id: 'dl_hadrawi',
-      name: 'فاروق حضراوي — الحرم المكي',
-      origin: 'مكة المكرمة',
-      rawName: 'azan_makkah',
-      isBundled: false,
-      downloadUrl: '$_ghBase${Uri.encodeComponent('Faruq_Abdul_Rahman_Hadrawe_-_Al_Haram_Al_Maki_(فاروق_عبدالرحمن_حضراوي_-_الحرم_المكي).mp3')}',
-      sizeKb: 546,
-    ),
-    MuezzinVoice(
-      id: 'dl_naqshbandi',
-      name: 'الشيخ سيد النقشبندي',
-      origin: 'مصر — صوت روحاني نادر',
-      rawName: 'azan_abdelbaset',
-      isBundled: false,
-      downloadUrl: '$_ghBase${Uri.encodeComponent('Sheikh_Al_Naqshbandi_(الشيخ_النقشبندى).mp3')}',
-      sizeKb: 2167,
-    ),
-    MuezzinVoice(
-      id: 'dl_naif_feda',
-      name: 'نايف فيدة — الحرم المكي',
-      origin: 'مكة المكرمة',
-      rawName: 'azan_makkah',
-      isBundled: false,
-      downloadUrl: '$_ghBase${Uri.encodeComponent('Nayf_Fedah_-_Al_Haram_Al_Maki_(نايف_فداح_-_الحرم_المكي).mp3')}',
-      sizeKb: 411,
-    ),
-    MuezzinVoice(
-      id: 'dl_raml',
-      name: 'محمد خليل رمل — الحرم المكي',
-      origin: 'مكة المكرمة',
-      rawName: 'azan_makkah',
-      isBundled: false,
-      downloadUrl: '$_ghBase${Uri.encodeComponent('Muhammad_Khaleel_Raml_-_Al_Haram_Al_Maki_(محمد_خليل_رمل_-_الحرم_المكي).mp3')}',
-      sizeKb: 374,
-    ),
-    MuezzinVoice(
-      id: 'dl_albani',
-      name: 'الشيخ ناصر الدين الألباني',
-      origin: 'الأردن — أداء هادئ',
-      rawName: 'azan_madinah',
-      isBundled: false,
-      downloadUrl: '$_ghBase${Uri.encodeComponent('Muhammad_Nasser_Al_Dine_Al_Albane_-_Jordan_(محمد_ناصر_الدين_الألباني_-_الأردن).mp3')}',
-      sizeKb: 1246,
-    ),
-    MuezzinVoice(
-      id: 'dl_fajr_kuwait',
-      name: 'أذان الفجر — الكويت',
-      origin: 'فجر الكويت • الصلاة خير من النوم',
-      rawName: 'azan_fajr_makkah',
-      isFajr: true,
-      isBundled: false,
-      downloadUrl: '$_ghBase${Uri.encodeComponent('Adhan_Fajr_Kuwait_1_(أذان_الفجر_الكويت).mp3')}',
-      sizeKb: 413,
-    ),
-    MuezzinVoice(
-      id: 'dl_fajr_algeria',
-      name: 'أذان الفجر — الجزائر',
-      origin: 'فجر الجزائر • الصلاة خير من النوم',
-      rawName: 'azan_fajr_cairo',
-      isFajr: true,
-      isBundled: false,
-      downloadUrl: '$_ghBase${Uri.encodeComponent('Adhan_Fajr_Algeria_(أذان_الفجر_الجزائر).mp3')}',
-      sizeKb: 350,
-    ),
-  ];
+  /// تم دمج جميع الأصوات أوفلاين بالكامل داخل التطبيق في v3.0.0
+  static const List<MuezzinVoice> downloadableVoices = [];
 
   static List<MuezzinVoice> get allVoices => [
         ...bundledVoices,
         ...fajrVoices,
-        ...downloadableVoices,
       ];
 
+  /// دعم المعرفات القديمة (dl_*) للترقية السلسة من الإصدار v2.0.0
   static MuezzinVoice byId(String id) {
+    final normalized = id.startsWith('dl_') ? id.substring(3) : id;
     return allVoices.firstWhere(
-      (v) => v.id == id,
+      (v) => v.id == id || v.id == normalized,
       orElse: () => bundledVoices.first,
     );
   }
+
+  /// نغمات التذكير المخصصة قبل كل أذان (١٠ دقائق افتراضياً) — جميعها أوفلاين
+  static const List<PreAzanToneOption> preAzanTones = [
+    PreAzanToneOption(
+      id: 'pre_azan_tone_takbeer',
+      name: 'نغمة التنبيه المكية',
+      subtitle: 'رنين ذهبي واضح ومهيب قبل الصلاة بـ ١٠ دقائق',
+    ),
+    PreAzanToneOption(
+      id: 'pre_azan_tone_chime',
+      name: 'أجراس السكينة',
+      subtitle: 'نغمة متصاعدة دافئة تذكّرك بالوضوء والاستعداد',
+    ),
+    PreAzanToneOption(
+      id: 'pre_azan_tone_dawn',
+      name: 'إشراقة الفجر',
+      subtitle: 'نغمة هادئة مشرقة مريحة للسمع',
+    ),
+    PreAzanToneOption(
+      id: 'pre_azan_tone_soft',
+      name: 'نداء لطيف',
+      subtitle: 'نغمة ناعمة قصيرة بدون إزعاج',
+    ),
+    PreAzanToneOption(
+      id: 'azan_pre_alert',
+      name: 'النغمة الكلاسيكية',
+      subtitle: 'تنبيه التطبيق الأساسي السابق',
+    ),
+    PreAzanToneOption(
+      id: 'system',
+      name: 'نغمة الهاتف الافتراضية',
+      subtitle: 'استخدام نغمة إشعارات الجهاز',
+    ),
+    PreAzanToneOption(
+      id: 'none',
+      name: 'صامت (إشعار مرئي فقط)',
+      subtitle: 'إظهار التذكير بدون صوت',
+    ),
+  ];
+
+  static PreAzanToneOption preAzanToneById(String id) =>
+      preAzanTones.firstWhere((e) => e.id == id, orElse: () => preAzanTones.first);
 
   /// نغمات تنبيه الأذكار العائمة والإشعارات
   static const List<DhikrToneOption> dhikrTones = [
@@ -346,67 +380,15 @@ class AzanCatalog {
     ),
   ];
 
-  static Future<Directory> _adhansDir() async {
-    final base = await getApplicationDocumentsDirectory();
-    final dir = Directory('${base.path}/adhans');
-    if (!await dir.exists()) {
-      await dir.create(recursive: true);
-    }
-    return dir;
-  }
-
   static Future<String?> localFilePathFor(String voiceId) async {
     if (kIsWeb) return null;
     try {
-      final dir = await _adhansDir();
-      final f = File('${dir.path}/$voiceId.mp3');
-      if (await f.exists() && await f.length() > 10000) {
-        return f.path;
-      }
+      final base = await getApplicationDocumentsDirectory();
+      final f = File('${base.path}/adhans/$voiceId.mp3');
+      if (await f.exists() && await f.length() > 10000) return f.path;
     } catch (_) {}
     return null;
   }
 
-  static Future<Set<String>> getDownloadedVoiceIds() async {
-    if (kIsWeb) return {};
-    try {
-      final dir = await _adhansDir();
-      final out = <String>{};
-      for (final entity in dir.listSync()) {
-        if (entity is File && entity.path.endsWith('.mp3')) {
-          final name = entity.uri.pathSegments.last.replaceAll('.mp3', '');
-          if (entity.lengthSync() > 10000) out.add(name);
-        }
-      }
-      return out;
-    } catch (_) {
-      return {};
-    }
-  }
-
-  static Future<String> downloadVoice(MuezzinVoice voice) async {
-    final url = voice.downloadUrl;
-    if (url == null || url.isEmpty) {
-      throw Exception('هذا الصوت مدمج بالفعل ولا يحتاج تحميلاً');
-    }
-    final res = await http
-        .get(Uri.parse(url), headers: {'User-Agent': 'MuezzinApp/2.0'})
-        .timeout(const Duration(seconds: 40));
-    if (res.statusCode != 200 || res.bodyBytes.length < 10000) {
-      throw Exception('تعذر تحميل الصوت (${res.statusCode})');
-    }
-    final dir = await _adhansDir();
-    final f = File('${dir.path}/${voice.id}.mp3');
-    await f.writeAsBytes(res.bodyBytes, flush: true);
-    return f.path;
-  }
-
-  static Future<void> deleteDownloadedVoice(String voiceId) async {
-    if (kIsWeb) return;
-    try {
-      final dir = await _adhansDir();
-      final f = File('${dir.path}/$voiceId.mp3');
-      if (await f.exists()) await f.delete();
-    } catch (_) {}
-  }
+  static Future<Set<String>> getDownloadedVoiceIds() async => {};
 }

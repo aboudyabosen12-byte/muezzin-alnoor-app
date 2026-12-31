@@ -91,6 +91,16 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                   child: Row(
                     children: [
                       IconButton(
+                        tooltip: 'السابقة',
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        icon: const Icon(Icons.skip_next_rounded,
+                            color: Colors.white70, size: 22),
+                        onPressed: radio.playPrevious,
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        tooltip: radio.isPlaying ? 'إيقاف مؤقت' : 'تشغيل',
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
                         icon: radio.isBuffering
@@ -109,7 +119,16 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                               ),
                         onPressed: radio.togglePlayPause,
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        tooltip: 'التالية',
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        icon: const Icon(Icons.skip_previous_rounded,
+                            color: Colors.white70, size: 22),
+                        onPressed: radio.playNext,
+                      ),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -125,18 +144,22 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                                 fontSize: 12.5,
                               ),
                             ),
-                            const Text(
-                              'بث إذاعي مباشر • اضغط لفتح الراديو',
-                              style: TextStyle(color: Colors.white70, fontSize: 10.5),
+                            Text(
+                              radio.isPlaying
+                                  ? 'بث مباشر بالإشعار • اضغط للفتح'
+                                  : 'متوقف مؤقتاً • اضغط للتشغيل',
+                              style: const TextStyle(
+                                  color: Colors.white70, fontSize: 10.5),
                             ),
                           ],
                         ),
                       ),
                       IconButton(
+                        tooltip: 'إغلاق الراديو',
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
                         icon: const Icon(Icons.close_rounded,
-                            color: Colors.white70, size: 20),
+                            color: Colors.white70, size: 21),
                         onPressed: radio.stop,
                       ),
                     ],

@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'azan_bridge.dart';
@@ -42,44 +44,39 @@ class RadioStation {
       );
 }
 
-/// خدمة الراديو الإسلامي المباشر المصممة لشبكة الجوال (3G/4G/5G) و Wi-Fi
+/// خدمة الراديو الإسلامي المباشر (v3.0.0)
+/// - على Android تعمل عبر خدمة خلفية حقيقية `RadioPlaybackService` بإشعار تحكم كامل (السابق / تشغيل-إيقاف / التالي / إغلاق)
+/// - تبقى شغالة حتى عند الخروج من التطبيق أو إطفاء الشاشة، وتتوقف تلقائياً لحظة بدء الأذان
 class RadioService extends ChangeNotifier {
   RadioService._() {
-    _configureAudioContext();
-    _player.onPlayerStateChanged.listen((s) {
-      if (s == PlayerState.playing) {
-        _isPlaying = true;
-        _isBuffering = false;
-        _error = null;
-        _retryCount = 0;
-      } else if (s == PlayerState.paused || s == PlayerState.stopped) {
-        _isPlaying = false;
-        _isBuffering = false;
-      }
-      notifyListeners();
-    });
-    _player.onPlayerComplete.listen((_) {
-      if (_userWantsPlay && _currentStation != null) {
-        _scheduleReconnect();
-      }
-    });
+    if (_useNativeAndroid) {
+      _channel.setMethodCallHandler(_handleNativeCall);
+      _syncFromNativeState();
+    } else {
+      _configureFallbackPlayer();
+    }
     // إيقاف الراديو تلقائياً لحظة بدء الأذان
     _azanSub = AzanBridge.instance.azanPlayingStream.listen((playing) {
-      if (playing && _isPlaying) {
-        stop();
+      if (playing && (_isPlaying || _isBuffering)) {
+        pauseOrStopForAzan();
       }
     });
   }
 
   static final RadioService instance = RadioService._();
+  static const MethodChannel _channel =
+      MethodChannel('com.abdoehany.muezzin_alnoor/radio');
 
-  final AudioPlayer _player = AudioPlayer();
+  bool get _useNativeAndroid => !kIsWeb && Platform.isAndroid;
+
+  AudioPlayer? _fallbackPlayer;
   StreamSubscription<bool>? _azanSub;
   Timer? _sleepTimer;
   Timer? _reconnectTimer;
 
   List<RadioStation> _stations = List<RadioStation>.from(curatedStations);
   RadioStation? _currentStation;
+  bool _isActive = false;
   bool _isPlaying = false;
   bool _isBuffering = false;
   bool _userWantsPlay = false;
@@ -93,7 +90,7 @@ class RadioService extends ChangeNotifier {
 
   List<RadioStation> get stations => _stations;
   RadioStation? get currentStation => _currentStation;
-  bool get hasActive => _currentStation != null;
+  bool get hasActive => _isActive && _currentStation != null;
   bool get isPlaying => _isPlaying;
   bool get isBuffering => _isBuffering;
   bool get loadingCatalog => _loadingCatalog;
@@ -234,27 +231,102 @@ class RadioService extends ChangeNotifier {
     ),
   ];
 
-  Future<void> _configureAudioContext() async {
+  Future<dynamic> _handleNativeCall(MethodCall call) async {
+    if (call.method == 'onRadioState') {
+      final map = call.arguments as Map<dynamic, dynamic>?;
+      if (map != null) _applyNativeStateMap(map);
+    }
+  }
+
+  Future<void> _syncFromNativeState() async {
+    if (!_useNativeAndroid) return;
     try {
-      await _player.setAudioContext(
-        AudioContext(
-          android: const AudioContextAndroid(
-            isSpeakerphoneOn: true,
-            stayAwake: true,
-            contentType: AndroidContentType.music,
-            usageType: AndroidUsageType.media,
-            audioFocus: AndroidAudioFocus.gain,
-          ),
-          iOS: AudioContextIOS(
-            category: AVAudioSessionCategory.playback,
-          ),
+      final map = await _channel.invokeMapMethod<dynamic, dynamic>('getState');
+      if (map != null) _applyNativeStateMap(map);
+    } catch (_) {}
+  }
+
+  void _applyNativeStateMap(Map<dynamic, dynamic> map) {
+    _isActive = map['active'] == true;
+    _isPlaying = map['playing'] == true;
+    _isBuffering = map['buffering'] == true;
+    final vol = map['volume'];
+    if (vol is num) _volume = vol.toDouble().clamp(0.0, 1.0);
+    final errStr = map['error']?.toString() ?? '';
+    _error = errStr.isEmpty ? null : errStr;
+
+    final stUrl = map['stationUrl']?.toString() ?? '';
+    final stId = map['stationId']?.toString() ?? '';
+    final stName = map['stationName']?.toString() ?? '';
+    final stSub = map['stationSubtitle']?.toString() ?? 'بث مباشر ٢٤ ساعة';
+    if (stUrl.isNotEmpty) {
+      _currentStation = _stations.firstWhere(
+        (s) => s.id == stId || s.url == stUrl,
+        orElse: () => RadioStation(
+          id: stId.isEmpty ? stUrl : stId,
+          name: stName,
+          subtitle: stSub,
+          url: stUrl,
+          category: _classifyStation(stName),
         ),
       );
-      await _player.setReleaseMode(ReleaseMode.stop);
+    } else if (!_isActive) {
+      // احتفظ بآخر محطة مختارة إن لم يوجد بث نشط لسهولة إعادة التشغيل
+      _currentStation ??= _stations.first;
+    }
+    notifyListeners();
+  }
+
+  void _configureFallbackPlayer() {
+    final player = AudioPlayer();
+    _fallbackPlayer = player;
+    player.onPlayerStateChanged.listen((s) {
+      if (s == PlayerState.playing) {
+        _isPlaying = true;
+        _isBuffering = false;
+        _isActive = true;
+        _error = null;
+        _retryCount = 0;
+      } else if (s == PlayerState.paused || s == PlayerState.stopped) {
+        _isPlaying = false;
+        _isBuffering = false;
+      }
+      notifyListeners();
+    });
+    player.onPlayerComplete.listen((_) {
+      if (_userWantsPlay && _currentStation != null) {
+        _scheduleReconnect();
+      }
+    });
+    player.setReleaseMode(ReleaseMode.stop);
+  }
+
+  String _playlistJson({RadioStation? ensureIncluded}) {
+    final list = _stations.take(60).toList();
+    if (ensureIncluded != null && !list.any((s) => s.id == ensureIncluded.id)) {
+      list.insert(0, ensureIncluded);
+    }
+    return jsonEncode(list
+        .map((s) => {
+              'id': s.id,
+              'name': s.name,
+              'subtitle': s.subtitle,
+              'url': s.url,
+            })
+        .toList());
+  }
+
+  Future<void> _pushPlaylistToNative() async {
+    if (!_useNativeAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('updatePlaylist', {
+        'playlistJson': _playlistJson(ensureIncluded: _currentStation),
+      });
     } catch (_) {}
   }
 
   Future<void> loadPreferencesAndCatalog() async {
+    await _syncFromNativeState();
     try {
       final prefs = await SharedPreferences.getInstance();
       final favList = prefs.getStringList('radio_favorites');
@@ -272,6 +344,7 @@ class RadioService extends ChangeNotifier {
       }
       notifyListeners();
     } catch (_) {}
+    await _pushPlaylistToNative();
     await refreshRemoteCatalog();
   }
 
@@ -288,7 +361,8 @@ class RadioService extends ChangeNotifier {
         final radios = (decoded['radios'] as List<dynamic>? ?? [])
             .whereType<Map<String, dynamic>>()
             .map((r) {
-          final name = (r['name'] ?? '').toString().replaceAll(RegExp(r'-+$'), '').trim();
+          final name =
+              (r['name'] ?? '').toString().replaceAll(RegExp(r'-+$'), '').trim();
           final url = (r['url'] ?? '').toString().trim();
           final cat = _classifyStation(name);
           return RadioStation(
@@ -307,6 +381,7 @@ class RadioService extends ChangeNotifier {
             'radio_catalog_cache',
             jsonEncode(radios.take(180).map((e) => e.toJson()).toList()),
           );
+          await _pushPlaylistToNative();
         }
       }
     } catch (_) {
@@ -359,17 +434,37 @@ class RadioService extends ChangeNotifier {
   }
 
   Future<void> playStation(RadioStation station) async {
-    _reconnectTimer?.cancel();
-    _userWantsPlay = true;
     _currentStation = station;
+    _isActive = true;
     _isBuffering = true;
     _error = null;
     notifyListeners();
 
+    if (_useNativeAndroid) {
+      try {
+        await _channel.invokeMethod<void>('play', {
+          'id': station.id,
+          'name': station.name,
+          'subtitle': station.subtitle,
+          'url': station.url,
+          'volume': _volume,
+          'playlistJson': _playlistJson(ensureIncluded: station),
+        });
+      } catch (_) {
+        _error = 'تعذر تشغيل البث في الخلفية.';
+        _isBuffering = false;
+        _isPlaying = false;
+        notifyListeners();
+      }
+      return;
+    }
+
+    _reconnectTimer?.cancel();
+    _userWantsPlay = true;
     try {
-      await _player.stop();
-      await _player.setVolume(_volume);
-      await _player.play(UrlSource(station.url));
+      await _fallbackPlayer?.stop();
+      await _fallbackPlayer?.setVolume(_volume);
+      await _fallbackPlayer?.play(UrlSource(station.url));
     } catch (_) {
       _error = 'تعذر الاتصال بالبث حالياً. تأكد من اتصال بيانات الهاتف أو Wi-Fi.';
       _isBuffering = false;
@@ -390,10 +485,31 @@ class RadioService extends ChangeNotifier {
     });
   }
 
+  Future<void> pause() async {
+    if (_useNativeAndroid) {
+      try {
+        await _channel.invokeMethod<void>('pause');
+      } catch (_) {}
+      return;
+    }
+    _userWantsPlay = false;
+    _reconnectTimer?.cancel();
+    _isPlaying = false;
+    _isBuffering = false;
+    try {
+      await _fallbackPlayer?.stop();
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  Future<void> pauseOrStopForAzan() async {
+    await pause();
+  }
+
   Future<void> togglePlayPause() async {
     final st = _currentStation ?? _stations.first;
     if (_isPlaying || _isBuffering) {
-      await stop();
+      await pause();
     } else {
       await playStation(st);
     }
@@ -401,6 +517,12 @@ class RadioService extends ChangeNotifier {
 
   Future<void> playNext() async {
     if (_stations.isEmpty) return;
+    if (_useNativeAndroid) {
+      try {
+        await _channel.invokeMethod<void>('next');
+        return;
+      } catch (_) {}
+    }
     final idx = _currentStation == null
         ? -1
         : _stations.indexWhere((s) => s.id == _currentStation!.id);
@@ -409,6 +531,12 @@ class RadioService extends ChangeNotifier {
 
   Future<void> playPrevious() async {
     if (_stations.isEmpty) return;
+    if (_useNativeAndroid) {
+      try {
+        await _channel.invokeMethod<void>('prev');
+        return;
+      } catch (_) {}
+    }
     final idx = _currentStation == null
         ? 0
         : _stations.indexWhere((s) => s.id == _currentStation!.id);
@@ -420,18 +548,32 @@ class RadioService extends ChangeNotifier {
     _reconnectTimer?.cancel();
     _isPlaying = false;
     _isBuffering = false;
+    _isActive = false;
     _error = null;
+    if (_useNativeAndroid) {
+      try {
+        await _channel.invokeMethod<void>('stop');
+      } catch (_) {}
+      notifyListeners();
+      return;
+    }
     try {
-      await _player.stop();
+      await _fallbackPlayer?.stop();
     } catch (_) {}
     notifyListeners();
   }
 
   Future<void> setVolume(double v) async {
     _volume = v.clamp(0.0, 1.0);
-    try {
-      await _player.setVolume(_volume);
-    } catch (_) {}
+    if (_useNativeAndroid) {
+      try {
+        await _channel.invokeMethod<void>('setVolume', {'volume': _volume});
+      } catch (_) {}
+    } else {
+      try {
+        await _fallbackPlayer?.setVolume(_volume);
+      } catch (_) {}
+    }
     notifyListeners();
   }
 
@@ -482,7 +624,7 @@ class RadioService extends ChangeNotifier {
     _azanSub?.cancel();
     _sleepTimer?.cancel();
     _reconnectTimer?.cancel();
-    _player.dispose();
+    _fallbackPlayer?.dispose();
     super.dispose();
   }
 }

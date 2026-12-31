@@ -416,6 +416,9 @@ class _HomeAzanScreenState extends State<HomeAzanScreen>
                             prayerName: info.next.name,
                             prayerKey: info.next.key,
                             openScreen: true,
+                            bgStyle: c.azanBgStyle,
+                            volumePercent: c.azanVolumePercent,
+                            loudBoost: c.azanLoudBoost,
                           );
                         },
                         icon: const Icon(Icons.volume_up_rounded, size: 18),

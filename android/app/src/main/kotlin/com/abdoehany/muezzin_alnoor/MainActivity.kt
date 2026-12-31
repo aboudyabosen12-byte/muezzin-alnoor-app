@@ -17,8 +17,11 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val overlayChannelName = "com.abdoehany.muezzin_alnoor/overlay"
     private val azanChannelName = "com.abdoehany.muezzin_alnoor/azan"
+    private val radioChannelName = "com.abdoehany.muezzin_alnoor/radio"
     private var azanChannel: MethodChannel? = null
+    private var radioChannel: MethodChannel? = null
     private var azanStateReceiver: BroadcastReceiver? = null
+    private var radioStateReceiver: BroadcastReceiver? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -32,11 +35,25 @@ class MainActivity : FlutterActivity() {
                     val masterEnabled = call.argument<Boolean>("masterEnabled") ?: true
                     val defaultRaw = call.argument<String>("defaultRaw") ?: "azan_abdelbaset"
                     val defaultMuezzinName = call.argument<String>("defaultMuezzinName") ?: "الشيخ عبد الباسط عبد الصمد"
+                    val fajrRaw = call.argument<String>("fajrRaw") ?: "azan_fajr_makkah"
+                    val fajrMuezzinName = call.argument<String>("fajrMuezzinName") ?: "أذان الفجر — الحرم المكي"
                     val respectSilent = call.argument<Boolean>("respectSilent") ?: false
                     val fajrGradual = call.argument<Boolean>("fajrGradual") ?: true
                     val vibrate = call.argument<Boolean>("vibrate") ?: true
                     val showScreen = call.argument<Boolean>("showScreen") ?: true
                     val bgStyle = call.argument<String>("bgStyle") ?: "auto"
+                    val volumePercent = (call.argument<Int>("volumePercent") ?: 100).coerceIn(50, 100)
+                    val loudBoost = call.argument<Boolean>("loudBoost") ?: true
+                    val preEnabled = call.argument<Boolean>("preEnabled") ?: true
+                    val preMinutes = (call.argument<Int>("preMinutes") ?: 10).coerceIn(5, 30)
+                    val preAzanToneId = call.argument<String>("preAzanToneId") ?: "pre_azan_tone_takbeer"
+                    val lat = call.argument<Double>("lat") ?: 30.0444
+                    val lng = call.argument<Double>("lng") ?: 31.2357
+                    val fajrAngle = call.argument<Double>("fajrAngle") ?: 19.5
+                    val ishaAngle = call.argument<Double>("ishaAngle") ?: 17.5
+                    val cityName = call.argument<String>("cityName") ?: "القاهرة، مصر"
+                    val offsetsJson = call.argument<String>("offsetsJson") ?: "{}"
+                    val modesJson = call.argument<String>("modesJson") ?: "{}"
                     val scheduleJson = call.argument<String>("scheduleJson") ?: "[]"
 
                     val prefs = getSharedPreferences(AzanAlarmReceiver.PREFS_NAME, Context.MODE_PRIVATE)
@@ -44,11 +61,25 @@ class MainActivity : FlutterActivity() {
                         .putBoolean(AzanAlarmReceiver.KEY_MASTER_ENABLED, masterEnabled)
                         .putString(AzanAlarmReceiver.KEY_DEFAULT_RAW, defaultRaw)
                         .putString(AzanAlarmReceiver.KEY_DEFAULT_MUEZZIN_NAME, defaultMuezzinName)
+                        .putString(AzanAlarmReceiver.KEY_FAJR_RAW, fajrRaw)
+                        .putString(AzanAlarmReceiver.KEY_FAJR_MUEZZIN_NAME, fajrMuezzinName)
                         .putBoolean(AzanAlarmReceiver.KEY_RESPECT_SILENT, respectSilent)
                         .putBoolean(AzanAlarmReceiver.KEY_FAJR_GRADUAL, fajrGradual)
                         .putBoolean(AzanAlarmReceiver.KEY_VIBRATE, vibrate)
                         .putBoolean(AzanAlarmReceiver.KEY_SHOW_SCREEN, showScreen)
                         .putString(AzanAlarmReceiver.KEY_BG_STYLE, bgStyle)
+                        .putInt(AzanAlarmReceiver.KEY_VOLUME_PERCENT, volumePercent)
+                        .putBoolean(AzanAlarmReceiver.KEY_LOUD_BOOST, loudBoost)
+                        .putBoolean(AzanAlarmReceiver.KEY_PRE_ENABLED, preEnabled)
+                        .putInt(AzanAlarmReceiver.KEY_PRE_MINUTES, preMinutes)
+                        .putString(AzanAlarmReceiver.KEY_PRE_AZAN_TONE, preAzanToneId)
+                        .putString(AzanAlarmReceiver.KEY_LAT, lat.toString())
+                        .putString(AzanAlarmReceiver.KEY_LNG, lng.toString())
+                        .putString(AzanAlarmReceiver.KEY_FAJR_ANGLE, fajrAngle.toString())
+                        .putString(AzanAlarmReceiver.KEY_ISHA_ANGLE, ishaAngle.toString())
+                        .putString(AzanAlarmReceiver.KEY_CITY_NAME, cityName)
+                        .putString(AzanAlarmReceiver.KEY_OFFSETS_JSON, offsetsJson)
+                        .putString(AzanAlarmReceiver.KEY_MODES_JSON, modesJson)
                         .putString(AzanAlarmReceiver.KEY_SCHEDULE_JSON, scheduleJson)
                         .apply()
 
@@ -71,6 +102,10 @@ class MainActivity : FlutterActivity() {
                     val bgStyle = call.argument<String>("bgStyle")
                         ?: prefs.getString(AzanAlarmReceiver.KEY_BG_STYLE, "auto")
                         ?: "auto"
+                    val volumePercent = (call.argument<Int>("volumePercent")
+                        ?: prefs.getInt(AzanAlarmReceiver.KEY_VOLUME_PERCENT, 100)).coerceIn(50, 100)
+                    val loudBoost = call.argument<Boolean>("loudBoost")
+                        ?: prefs.getBoolean(AzanAlarmReceiver.KEY_LOUD_BOOST, true)
 
                     AzanPlaybackService.start(this) {
                         putExtra(AzanPlaybackService.EXTRA_PRAYER_KEY, prayerKey)
@@ -83,14 +118,84 @@ class MainActivity : FlutterActivity() {
                         putExtra(AzanPlaybackService.EXTRA_MODE, mode)
                         putExtra(AzanPlaybackService.EXTRA_SHOW_SCREEN, openScreen)
                         putExtra(AzanPlaybackService.EXTRA_BG_STYLE, bgStyle)
+                        putExtra(AzanPlaybackService.EXTRA_VOLUME_PERCENT, volumePercent)
+                        putExtra(AzanPlaybackService.EXTRA_LOUD_BOOST, loudBoost)
                         putExtra(AzanPlaybackService.EXTRA_IS_PREVIEW, true)
                         putExtra(AzanPlaybackService.EXTRA_VIBRATE, false)
                     }
                     result.success(true)
                 }
+                "previewPreAzanTone" -> {
+                    val toneId = call.argument<String>("toneId") ?: "pre_azan_tone_takbeer"
+                    AzanAlarmReceiver.previewPreAzanTone(this, toneId)
+                    result.success(true)
+                }
                 "stopAzan" -> {
                     AzanPlaybackService.stop(this)
                     result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        // قناة الراديو المباشر في الخلفية وإشعار التحكم الكامل
+        val radioCh = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, radioChannelName)
+        radioChannel = radioCh
+        radioCh.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "play" -> {
+                    val id = call.argument<String>("id") ?: ""
+                    val name = call.argument<String>("name") ?: ""
+                    val subtitle = call.argument<String>("subtitle") ?: "بث مباشر ٢٤ ساعة"
+                    val url = call.argument<String>("url") ?: ""
+                    val playlistJson = call.argument<String>("playlistJson") ?: ""
+                    val volume = (call.argument<Double>("volume") ?: 0.85).toFloat()
+                    RadioPlaybackService.dispatch(this, RadioPlaybackService.ACTION_PLAY) {
+                        putExtra(RadioPlaybackService.EXTRA_STATION_ID, id)
+                        putExtra(RadioPlaybackService.EXTRA_STATION_NAME, name)
+                        putExtra(RadioPlaybackService.EXTRA_STATION_SUBTITLE, subtitle)
+                        putExtra(RadioPlaybackService.EXTRA_STATION_URL, url)
+                        putExtra(RadioPlaybackService.EXTRA_PLAYLIST_JSON, playlistJson)
+                        putExtra(RadioPlaybackService.EXTRA_VOLUME, volume)
+                    }
+                    result.success(true)
+                }
+                "toggle" -> {
+                    RadioPlaybackService.dispatch(this, RadioPlaybackService.ACTION_TOGGLE)
+                    result.success(true)
+                }
+                "pause" -> {
+                    RadioPlaybackService.dispatch(this, RadioPlaybackService.ACTION_PAUSE)
+                    result.success(true)
+                }
+                "next" -> {
+                    RadioPlaybackService.dispatch(this, RadioPlaybackService.ACTION_NEXT)
+                    result.success(true)
+                }
+                "prev" -> {
+                    RadioPlaybackService.dispatch(this, RadioPlaybackService.ACTION_PREV)
+                    result.success(true)
+                }
+                "stop" -> {
+                    RadioPlaybackService.dispatch(this, RadioPlaybackService.ACTION_STOP)
+                    result.success(true)
+                }
+                "setVolume" -> {
+                    val volume = (call.argument<Double>("volume") ?: 0.85).toFloat()
+                    RadioPlaybackService.dispatch(this, RadioPlaybackService.ACTION_SET_VOLUME) {
+                        putExtra(RadioPlaybackService.EXTRA_VOLUME, volume)
+                    }
+                    result.success(true)
+                }
+                "updatePlaylist" -> {
+                    val playlistJson = call.argument<String>("playlistJson") ?: "[]"
+                    RadioPlaybackService.dispatch(this, RadioPlaybackService.ACTION_UPDATE_PLAYLIST) {
+                        putExtra(RadioPlaybackService.EXTRA_PLAYLIST_JSON, playlistJson)
+                    }
+                    result.success(true)
+                }
+                "getState" -> {
+                    result.success(RadioPlaybackService.latestState)
                 }
                 else -> result.notImplemented()
             }
@@ -109,6 +214,33 @@ class MainActivity : FlutterActivity() {
                 this,
                 azanStateReceiver,
                 IntentFilter(AzanPlaybackService.ACTION_AZAN_STATE),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        }
+
+        // استقبال تغيّر حالة خدمة الراديو لمزامنة الواجهة مع أزرار الإشعار
+        if (radioStateReceiver == null) {
+            radioStateReceiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (intent == null) return
+                    val state = mapOf(
+                        "active" to intent.getBooleanExtra("active", false),
+                        "playing" to intent.getBooleanExtra("playing", false),
+                        "buffering" to intent.getBooleanExtra("buffering", false),
+                        "stationId" to (intent.getStringExtra("stationId") ?: ""),
+                        "stationName" to (intent.getStringExtra("stationName") ?: ""),
+                        "stationSubtitle" to (intent.getStringExtra("stationSubtitle") ?: ""),
+                        "stationUrl" to (intent.getStringExtra("stationUrl") ?: ""),
+                        "volume" to intent.getFloatExtra("volume", 0.85f).toDouble(),
+                        "error" to (intent.getStringExtra("error") ?: "")
+                    )
+                    radioChannel?.invokeMethod("onRadioState", state)
+                }
+            }
+            ContextCompat.registerReceiver(
+                this,
+                radioStateReceiver,
+                IntentFilter(RadioPlaybackService.ACTION_RADIO_STATE),
                 ContextCompat.RECEIVER_NOT_EXPORTED
             )
         }
@@ -356,6 +488,10 @@ class MainActivity : FlutterActivity() {
             runCatching { unregisterReceiver(it) }
         }
         azanStateReceiver = null
+        radioStateReceiver?.let {
+            runCatching { unregisterReceiver(it) }
+        }
+        radioStateReceiver = null
         super.onDestroy()
     }
 }

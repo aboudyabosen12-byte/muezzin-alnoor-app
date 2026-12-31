@@ -43,7 +43,7 @@ class SettingsScreen extends StatelessWidget {
                       ),
                       subtitle: Text(
                         ctrl.azanEnabled
-                            ? 'المؤذن: ${ctrl.activeMuezzin.name}'
+                            ? 'المؤذن: ${ctrl.activeMuezzin.name} • ١٩ صوت أوفلاين (${AppConstants.toArabicDigits(ctrl.azanVolumePercent)}%)'
                             : 'متوقف حالياً',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

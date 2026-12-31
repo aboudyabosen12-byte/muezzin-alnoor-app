@@ -126,8 +126,10 @@ class _RadioScreenState extends State<RadioScreen> {
                                 radio.isBuffering
                                     ? 'جاري الاتصال...'
                                     : radio.isPlaying
-                                        ? 'بث مباشر • شبكة الجوال'
-                                        : 'جاهز للبث المباشر',
+                                        ? 'بث مباشر • يعمل بالإشعار'
+                                        : radio.hasActive
+                                            ? 'متوقف مؤقتاً بالإشعار'
+                                            : 'جاهز للبث المباشر',
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 11,
@@ -180,6 +182,7 @@ class _RadioScreenState extends State<RadioScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         IconButton.filledTonal(
+                          tooltip: 'الإذاعة السابقة',
                           style: IconButton.styleFrom(
                             backgroundColor:
                                 Colors.white.withValues(alpha: 0.14),
@@ -188,13 +191,13 @@ class _RadioScreenState extends State<RadioScreen> {
                           icon: const Icon(Icons.skip_next_rounded),
                           onPressed: radio.playPrevious,
                         ),
-                        const SizedBox(width: 14),
+                        const SizedBox(width: 10),
                         FilledButton.icon(
                           style: FilledButton.styleFrom(
                             backgroundColor: cs.secondary,
                             foregroundColor: const Color(0xFF141106),
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 26, vertical: 12),
+                                horizontal: 20, vertical: 12),
                           ),
                           onPressed: radio.togglePlayPause,
                           icon: radio.isBuffering
@@ -213,15 +216,20 @@ class _RadioScreenState extends State<RadioScreen> {
                                   size: 24,
                                 ),
                           label: Text(
-                            radio.isPlaying ? 'إيقاف البث' : 'تشغيل البث',
+                            radio.isPlaying
+                                ? 'إيقاف مؤقت'
+                                : radio.isBuffering
+                                    ? 'إلغاء'
+                                    : 'تشغيل',
                             style: const TextStyle(
                               fontWeight: FontWeight.w800,
-                              fontSize: 14.5,
+                              fontSize: 14,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 14),
+                        const SizedBox(width: 10),
                         IconButton.filledTonal(
+                          tooltip: 'الإذاعة التالية',
                           style: IconButton.styleFrom(
                             backgroundColor:
                                 Colors.white.withValues(alpha: 0.14),
@@ -230,7 +238,26 @@ class _RadioScreenState extends State<RadioScreen> {
                           icon: const Icon(Icons.skip_previous_rounded),
                           onPressed: radio.playNext,
                         ),
+                        if (radio.hasActive) ...[
+                          const SizedBox(width: 10),
+                          IconButton.filledTonal(
+                            tooltip: 'إيقاف وإغلاق إشعار الراديو',
+                            style: IconButton.styleFrom(
+                              backgroundColor:
+                                  const Color(0xFFC22B30).withValues(alpha: 0.85),
+                              foregroundColor: Colors.white,
+                            ),
+                            icon: const Icon(Icons.stop_rounded),
+                            onPressed: radio.stop,
+                          ),
+                        ],
                       ],
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'يستمر البث تلقائياً عند الخروج من التطبيق مع أزرار تحكم في شريط الإشعارات',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.white60, fontSize: 10.5),
                     ),
                     const SizedBox(height: 8),
                     Row(
